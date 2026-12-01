@@ -882,7 +882,7 @@
         </label>
         <label style="display:flex; align-items:center; gap:4px; cursor:pointer; color:var(--purple); font-weight:700;">
           <input type="checkbox" id="chk-lan-anh-rule" checked onchange="autoAssignCurrentBatch()" />
-          Tự động đẩy 5 nhóm công việc riêng (Xóa nợ, Đính chính, Gia hạn, Điều chỉnh/Giao đất, Cập nhật thông tin) cho Phạm Nguyễn Lan Anh
+          Tự động đẩy 5 nhóm công việc riêng (Xóa nợ, Đính chính, Gia hạn/Tiếp tục SDĐ nông nghiệp, Điều chỉnh/Giao đất, Cập nhật thông tin) cho Phạm Nguyễn Lan Anh
         </label>
         <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
           <input type="checkbox" id="chk-group-same-owner" checked onchange="autoAssignCurrentBatch()" />
@@ -1256,13 +1256,13 @@
             <tr>
               <td class="text-center"><strong>3</strong></td>
               <td>
-                <strong>Nhóm Gia hạn:</strong><br/>
-                <code>CNVPDK_35B</code>, <code>QT20B_VPDKTP_QD347</code>,<br/>
+                <strong>Nhóm Gia hạn &amp; Tiếp tục SDĐ nông nghiệp:</strong><br/>
                 <code>XA - 1.012810 TH1</code>, <code>XA - 1.012810 TH2</code>,<br/>
-                <code>XA - 1.013949</code> <em>(kèm <code>1.013995</code>)</em>
+                <code>XA - 1.013949</code>,<br/>
+                <em>Từ khóa: <code>tiếp tục sử dụng đất nông nghiệp</code>, <code>xác nhận tiếp tục sử dụng đất</code></em>
               </td>
               <td>
-                • <strong>CNVPDK_35B</strong> / <strong>QT20B_VPDKTP_QD347</strong>: Đăng ký/thay đổi tài sản gắn liền với đất, gia hạn sở hữu nhà ở người nước ngoài (8 ngày)<br/>
+                • <strong>Xác nhận tiếp tục sử dụng đất nông nghiệp (7 ngày)</strong><br/>
                 • <strong>XA - 1.012810 TH1</strong>: Phê duyệt sử dụng đất kết hợp đa mục đích, gia hạn phương án<br/>
                 • <strong>XA - 1.012810 TH2</strong>: Gia hạn sử dụng đất kết hợp đa mục đích<br/>
                 • <strong>XA - 1.013949</strong>: Giao đất, cho thuê đất, chuyển mục đích, gia hạn sử dụng đất khi hết thời hạn
@@ -3641,16 +3641,14 @@
       return true;
     }
 
-    // 3. Nhóm Gia hạn: CNVPDK_35B, QT20B_VPDKTP_QD347, XA - 1.012810 TH1, XA - 1.012810 TH2, XA - 1.013949 (kèm 1.013995)
+    // 3. Nhóm Gia hạn & Xác nhận tiếp tục sử dụng đất nông nghiệp:
+    // XA - 1.012810 TH1, XA - 1.012810 TH2, XA - 1.013949, Xác nhận tiếp tục sử dụng đất nông nghiệp (7 ngày)
+    // (Đã loại bỏ CNVPDK_35B / QT20B_VPDKTP_QD347 / tài sản gắn liền với đất / gia hạn sở hữu nhà ở để chia đều cho 12 chuyên viên)
     if (
-      /\bCNVPDK[\s_\-]*35B\b/.test(s) ||
-      s.includes("QT20B_VPDKTP_QD347") || s.includes("QT20B") ||
+      s.includes("TIEP TUC SU DUNG DAT NONG NGHIEP") ||
+      s.includes("XAC NHAN TIEP TUC SU DUNG DAT") ||
       s.includes("1.012810") || s.includes("012810") ||
       s.includes("1.013949") || s.includes("013949") ||
-      s.includes("1.013995") || s.includes("013995") ||
-      s.includes("DANG KY TAI SAN GAN LIEN VOI THUA DAT DA DUOC CAP") ||
-      s.includes("GIA HAN THOI HAN SO HUU NHA O") ||
-      s.includes("GIA HAN SO HUU NHA O") ||
       s.includes("SU DUNG DAT KET HOP DA MUC DICH") ||
       s.includes("GIA HAN SU DUNG DAT KHI HET THOI HAN")
     ) {
@@ -3730,7 +3728,10 @@
       return `Đính chính GCN đã cấp${dSuffix}`;
     }
 
-    // Nhóm 3: Gia hạn
+    // Nhóm 3: Gia hạn & Xác nhận tiếp tục sử dụng đất nông nghiệp
+    if (norm.includes("TIEP TUC SU DUNG DAT NONG NGHIEP") || norm.includes("XAC NHAN TIEP TUC SU DUNG DAT")) {
+      return `Xác nhận tiếp tục sử dụng đất nông nghiệp (${daysNum || 7} ngày)`;
+    }
     if (/\bCNVPDK[\s_\-]*35B\b/.test(norm) || norm.includes("QT20B") || norm.includes("1.013995") || norm.includes("DANG KY TAI SAN GAN LIEN VOI THUA DAT DA DUOC CAP") || norm.includes("GIA HAN THOI HAN SO HUU NHA O") || norm.includes("GIA HAN SO HUU NHA O")) {
       const dSuffix = (/\bCNVPDK[\s_\-]*35B\b/.test(norm) || norm.includes("QT20B") || daysNum) ? ` (${daysNum || 8} ngày)` : "";
       return `Đăng ký/thay đổi tài sản gắn liền với đất, gia hạn sở hữu nhà ở${dSuffix}`;
@@ -4094,7 +4095,7 @@
 
       // 3. Bóc tách Thủ tục hành chính
       let rawProc = "";
-      const procMatch = chunk.match(/(CNVPDK[^\r\n\t]+|CNVPĐK[^\r\n\t]+|QT\d+[A-Z]_[^\r\n\t]+|VPTINH[^\r\n\t]+|XA\s*-\s*1\.\d+[^\r\n\t]*|(?:1\.\d{6})[^\r\n\t]*|Đăng ký biến động[^\r\n\t]*|Cấp đổi[^\r\n\t]*|Xóa ghi nợ[^\r\n\t]*|Đính chính[^\r\n\t]*)/i);
+      const procMatch = chunk.match(/(CNVPDK[^\r\n\t]+|CNVPĐK[^\r\n\t]+|QT\d+[A-Z]_[^\r\n\t]+|VPTINH[^\r\n\t]+|XA\s*-\s*1\.\d+[^\r\n\t]*|(?:1\.\d{6})[^\r\n\t]*|Đăng ký biến động[^\r\n\t]*|Cấp đổi[^\r\n\t]*|Xóa ghi nợ[^\r\n\t]*|Đính chính[^\r\n\t]*|Xác nhận tiếp tục[^\r\n\t]*|Tiếp tục sử dụng đất[^\r\n\t]*)/i);
       if (procMatch) {
         rawProc = procMatch[1].trim();
       }
@@ -4361,7 +4362,7 @@
 
       let rawProc = (!rowShifted && colProc !== -1) ? String(row[colProc] || "").trim() : "";
       if (!rawProc) {
-        const foundProcCell = row.find(c => /CNVPDK|CNVPĐK|QT\d+|VPTINH|1\.\d{5,6}|Đăng ký|Cấp đổi|Cấp lại|Đính chính|Xóa ghi nợ|Gia hạn|Điều chỉnh/i.test(String(c || "")));
+        const foundProcCell = row.find(c => /CNVPDK|CNVPĐK|QT\d+|VPTINH|1\.\d{5,6}|Đăng ký|Cấp đổi|Cấp lại|Đính chính|Xóa ghi nợ|Gia hạn|Điều chỉnh|Tiếp tục sử dụng đất|Xác nhận tiếp tục/i.test(String(c || "")));
         if (foundProcCell) rawProc = String(foundProcCell).trim();
       }
 
@@ -5869,7 +5870,7 @@
       norm.includes("XOA GHI NO") || norm.includes("GHI NO TIEN SU DUNG DAT") ||
       norm.includes("1.012795") || /\bCNVPDK[\s_\-]*33\b/.test(norm) || norm.includes("1.115929") || norm.includes("1.013988") ||
       norm.includes("DINH CHINH") || /\bCNVPDK[\s_\-]*26\b/.test(norm) || /\b26\b/.test(norm) || norm.includes("1.012790") || norm.includes("1.012796") ||
-      norm.includes("GIA HAN") || /\bCNVPDK[\s_\-]*35B\b/.test(norm) || norm.includes("QT20B") ||
+      norm.includes("GIA HAN") || norm.includes("TIEP TUC SU DUNG DAT NONG NGHIEP") || norm.includes("XAC NHAN TIEP TUC SU DUNG DAT") || /\bCNVPDK[\s_\-]*35B\b/.test(norm) || norm.includes("QT20B") ||
       norm.includes("1.012810") || norm.includes("1.013949") || norm.includes("1.013995") ||
       norm.includes("DANG KY TAI SAN GAN LIEN VOI THUA DAT DA DUOC CAP")
     ) {
