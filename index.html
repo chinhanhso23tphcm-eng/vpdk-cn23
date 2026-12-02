@@ -947,8 +947,18 @@
 
     <div class="card">
       <div class="card-title">
-        <span>2. Lịch Sử Các Đợt Đã Bấm Lưu & Đồng Bộ Tiếp Nhận</span>
-        <button class="btn btn-outline" onclick="clearHistoryLog()">🗑️ Xóa lịch sử cũ</button>
+        <span>2. Lịch Sử Các Đợt Đã Bấm Lưu & Đồng Bộ Tiếp Nhận <span id="history-total-count-badge" class="badge badge-info" style="margin-left:6px;">0 đợt</span></span>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          <input type="text" id="history-search-input" placeholder="🔍 Tìm đợt / ngày / mã HS / tên..." oninput="renderBalanceAndHistoryTab()" style="padding:5px 9px; border:1px solid #cbd5e1; border-radius:6px; font-size:0.78rem; width:215px;" />
+          <select id="history-limit-select" onchange="renderBalanceAndHistoryTab()" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:0.78rem; background:#fff; font-weight:600; color:#334155;">
+            <option value="50" selected>Hiện 50 đợt gần nhất</option>
+            <option value="100">Hiện 100 đợt gần nhất</option>
+            <option value="200">Hiện 200 đợt gần nhất</option>
+            <option value="ALL">Hiện tất cả các đợt</option>
+          </select>
+          <button class="btn btn-primary" onclick="runManualAutoHealRecovery()" title="Quét toàn bộ hồ sơ trên Google Sheets để tự động nối lại các đợt bị 0 bộ hoặc khuyết mã batchId">🔧 Khôi phục Đợt 0 bộ (Auto-Heal)</button>
+          <button class="btn btn-outline" onclick="clearHistoryLog()">🗑️ Xóa lịch sử cũ</button>
+        </div>
       </div>
       <div class="table-wrap">
         <table>
@@ -2289,8 +2299,95 @@
     readAlgoSettingsFromInputs();
 
     // Tách biệt hoàn toàn hồ sơ chính thức (trackingFiles) và hàng chờ Bước 2 (DRAFT_NHAP, batchId = null)
-    const officialTracking = trackingFiles.filter(f => !isDraftFileRecord(f) && !isDeletedDraftRecord(f));
+    const officialTracking = trackingFiles
+      .filter(f => !isDraftFileRecord(f) && !isDeletedDraftRecord(f))
+      .map(f => ({
+        ...f,
+        ngayGioLuu: f.ngayGioLuu || f.syncedAt || "",
+        syncedAt: f.syncedAt || f.ngayGioLuu || "",
+        tenDot: f.tenDot || (String(f.batchLabel || "").split(" (")[0] || ""),
+        batchId: (f.batchId !== undefined && f.batchId !== null && f.batchId !== "") ? f.batchId : null
+      }));
     const draftQueueForCloud = currentBatch.map(encodeDraftForGoogleSheet);
+
+    // Đảm bảo dữ liệu snapshotBatch gửi vào ô JSON của Sheet LichSuDot luôn gọn sạch (< 45.000 ký tự, không bao giờ lỗi tràn ô 50.000 ký tự của Google Sheets)
+    const historyLogsForSheet = (Array.isArray(historyLogs) ? historyLogs : []).map(h => {
+      const batchIdVal = h.batchId || h.logId || Date.now();
+      const tenDotVal = h.tenDot || h.batchNameOnly || "";
+      const ngayGioVal = h.ngayGioLuu || h.timestamp || "";
+      const fullLblVal = h.batchLabel || (tenDotVal && h.docNoOnly ? `${tenDotVal} (${h.docNoOnly})` : tenDotVal);
+      const rawSnap = Array.isArray(h.snapshotBatch) ? h.snapshotBatch : [];
+
+      let safeSnap = rawSnap.map(f => ({
+        id: f.id,
+        code: f.code,
+        fullCode: f.fullCode || f.code,
+        ward: f.ward || "TDM",
+        owner: f.owner || "",
+        type: f.type || "",
+        diff: f.diff || "NORM",
+        isLanAnhSpecial: Boolean(f.isLanAnhSpecial),
+        assignee: f.assignee || "",
+        receiveDate: f.receiveDate || "",
+        dueDate: f.dueDate || "",
+        syncedAt: f.syncedAt || ngayGioVal,
+        ngayGioLuu: f.ngayGioLuu || f.syncedAt || ngayGioVal,
+        batchId: f.batchId || batchIdVal,
+        tenDot: f.tenDot || tenDotVal,
+        docNoOnly: f.docNoOnly || h.docNoOnly || "",
+        batchLabel: f.batchLabel || fullLblVal,
+        status: f.status || "PROCESSING"
+      }));
+
+      // Giới hạn an toàn tuyệt đối < 46.000 ký tự cho 1 ô Google Sheets (tránh lỗi 50.000 ký tự/ô khi 1 đợt có 100-300+ bộ)
+      if (JSON.stringify(safeSnap).length > 46000) {
+        safeSnap = rawSnap.map(f => ({
+          id: f.id,
+          code: f.code,
+          ward: f.ward || "TDM",
+          owner: String(f.owner || "").slice(0, 60),
+          type: String(f.type || "").slice(0, 50),
+          assignee: f.assignee || "",
+          receiveDate: f.receiveDate || "",
+          dueDate: f.dueDate || "",
+          syncedAt: f.syncedAt || ngayGioVal,
+          ngayGioLuu: f.ngayGioLuu || ngayGioVal,
+          batchId: f.batchId || batchIdVal,
+          tenDot: f.tenDot || tenDotVal,
+          batchLabel: f.batchLabel || fullLblVal,
+          status: f.status || "PROCESSING"
+        }));
+      }
+      if (JSON.stringify(safeSnap).length > 46000) {
+        safeSnap = rawSnap.map(f => ({
+          code: f.code,
+          ward: f.ward || "TDM",
+          assignee: f.assignee || "",
+          batchId: f.batchId || batchIdVal,
+          tenDot: f.tenDot || tenDotVal,
+          ngayGioLuu: f.ngayGioLuu || ngayGioVal
+        }));
+      }
+
+      let safeSummaryText = String(h.summaryText || "");
+      if (safeSummaryText.length > 46000) {
+        safeSummaryText = safeSummaryText.slice(0, 45950) + " ...";
+      }
+
+      return {
+        ...h,
+        logId: batchIdVal,
+        batchId: batchIdVal,
+        tenDot: tenDotVal,
+        batchNameOnly: tenDotVal,
+        ngayGioLuu: ngayGioVal,
+        timestamp: ngayGioVal,
+        batchLabel: fullLblVal,
+        summaryText: safeSummaryText,
+        totalFiles: safeSnap.length > 0 ? safeSnap.length : (Number(h.totalFiles) || 0),
+        snapshotBatch: safeSnap
+      };
+    });
 
     const officialCodesSet = new Set(officialTracking.map(f => String(f.code || "").trim()));
     const currentDraftCodesSet = new Set(draftQueueForCloud.map(f => String(f.code || "").trim()));
@@ -2326,7 +2423,7 @@
       staff12,
       trackingFiles: officialTracking.concat(draftQueueForCloud).concat(deletedTombstones),
       currentBatch: draftQueueForCloud,
-      historyLogs
+      historyLogs: historyLogsForSheet
     };
 
     isPushingToGoogleSheets = true;
@@ -2529,10 +2626,220 @@
     return `Đợt ${seqNum}`;
   }
 
-  function normalizeAndRenumberHistoryBatches() {
-    if (!Array.isArray(historyLogs) || historyLogs.length === 0) return;
+  function escapeRegExpStr(str) {
+    return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
 
-    // 1. Tạo bảng tra cứu đầy đủ hồ sơ theo Mã biên nhận (code)
+  // Phân tích linh hoạt mọi định dạng ngày giờ VN / ISO / Epoch ms để dò tìm khớp đợt chính xác
+  function parseDateTimeInfoVN(rawVal) {
+    if (rawVal === null || rawVal === undefined || rawVal === "") return null;
+
+    if (typeof rawVal === "number" && isFinite(rawVal)) {
+      if (rawVal >= 1600000000000 && rawVal <= 2500000000000) {
+        const dt = new Date(rawVal);
+        if (!isNaN(dt.getTime())) {
+          const y = dt.getFullYear();
+          const m = String(dt.getMonth() + 1).padStart(2, '0');
+          const d = String(dt.getDate()).padStart(2, '0');
+          return { ms: dt.getTime(), hasTime: true, dateKey: `${y}-${m}-${d}` };
+        }
+      }
+      return null;
+    }
+
+    const s = String(rawVal).replace(/^'/, "").trim();
+    if (!s) return null;
+
+    if (/^\d{13}(\.\d+)?$/.test(s)) {
+      const num = Number(s);
+      if (num >= 1600000000000 && num <= 2500000000000) {
+        const dt = new Date(num);
+        if (!isNaN(dt.getTime())) {
+          const y = dt.getFullYear();
+          const m = String(dt.getMonth() + 1).padStart(2, '0');
+          const d = String(dt.getDate()).padStart(2, '0');
+          return { ms: dt.getTime(), hasTime: true, dateKey: `${y}-${m}-${d}` };
+        }
+      }
+    }
+
+    // Định dạng VN: dd/MM/yyyy HH:mm(:ss) hoặc dd-MM-yyyy HH:mm(:ss)
+    const mVnFull = s.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    if (mVnFull) {
+      let y = parseInt(mVnFull[3], 10);
+      if (y < 100) y += 2000;
+      const mo = parseInt(mVnFull[2], 10);
+      const d = parseInt(mVnFull[1], 10);
+      const hh = parseInt(mVnFull[4], 10);
+      const mm = parseInt(mVnFull[5], 10);
+      const ss = mVnFull[6] ? parseInt(mVnFull[6], 10) : 0;
+      if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && y >= 2020 && y <= 2035) {
+        const dt = new Date(y, mo - 1, d, hh, mm, ss);
+        return {
+          ms: dt.getTime(),
+          hasTime: true,
+          dateKey: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+        };
+      }
+    }
+
+    // Định dạng ISO có giờ: yyyy-MM-dd[T ]HH:mm(:ss)
+    const mIsoFull = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/i);
+    if (mIsoFull) {
+      if (mIsoFull[7]) {
+        const dt = new Date(s);
+        if (!isNaN(dt.getTime())) {
+          const y = dt.getFullYear();
+          const m = String(dt.getMonth() + 1).padStart(2, '0');
+          const d = String(dt.getDate()).padStart(2, '0');
+          return { ms: dt.getTime(), hasTime: true, dateKey: `${y}-${m}-${d}` };
+        }
+      }
+      const y = parseInt(mIsoFull[1], 10);
+      const mo = parseInt(mIsoFull[2], 10);
+      const d = parseInt(mIsoFull[3], 10);
+      const hh = parseInt(mIsoFull[4], 10);
+      const mm = parseInt(mIsoFull[5], 10);
+      const ss = mIsoFull[6] ? parseInt(mIsoFull[6], 10) : 0;
+      if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && y >= 2020 && y <= 2035) {
+        const dt = new Date(y, mo - 1, d, hh, mm, ss);
+        return {
+          ms: dt.getTime(),
+          hasTime: true,
+          dateKey: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+        };
+      }
+    }
+
+    // Chỉ có ngày VN: dd/MM/yyyy
+    const mVnDate = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+    if (mVnDate) {
+      let y = parseInt(mVnDate[3], 10);
+      if (y < 100) y += 2000;
+      const mo = parseInt(mVnDate[2], 10);
+      const d = parseInt(mVnDate[1], 10);
+      if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && y >= 2020 && y <= 2035) {
+        const dt = new Date(y, mo - 1, d, 12, 0, 0);
+        return {
+          ms: dt.getTime(),
+          hasTime: false,
+          dateKey: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+        };
+      }
+    }
+
+    // Chỉ có ngày ISO: yyyy-MM-dd
+    const mIsoDate = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (mIsoDate) {
+      const y = parseInt(mIsoDate[1], 10);
+      const mo = parseInt(mIsoDate[2], 10);
+      const d = parseInt(mIsoDate[3], 10);
+      if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && y >= 2020 && y <= 2035) {
+        const dt = new Date(y, mo - 1, d, 12, 0, 0);
+        return {
+          ms: dt.getTime(),
+          hasTime: false,
+          dateKey: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+        };
+      }
+    }
+
+    // Fallback: Chuỗi Date.toString() từ Google Sheets / JS (VD: "Tue Dec 01 2026 11:52:00 GMT+0700 ...")
+    if (/(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|GMT)/i.test(s)) {
+      const dt = new Date(s);
+      if (!isNaN(dt.getTime())) {
+        const y = dt.getFullYear();
+        if (y >= 2020 && y <= 2035) {
+          const m = String(dt.getMonth() + 1).padStart(2, '0');
+          const d = String(dt.getDate()).padStart(2, '0');
+          return {
+            ms: dt.getTime(),
+            hasTime: /\d{1,2}:\d{2}/.test(s),
+            dateKey: `${y}-${m}-${d}`
+          };
+        }
+      }
+    }
+
+    return null;
+  }
+
+  function extractDateKeyFromCode(codeStr) {
+    const m = String(codeStr || "").match(/(\d{2})(\d{2})(\d{2})-\d{3,6}/);
+    if (!m) return "";
+    const y = 2000 + parseInt(m[1], 10);
+    const mo = parseInt(m[2], 10);
+    const d = parseInt(m[3], 10);
+    if (y >= 2024 && y <= 2035 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+      return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+    return "";
+  }
+
+  function buildBatchSummaryTextFromFiles(fileList) {
+    const files = Array.isArray(fileList) ? fileList : [];
+    const summaryParts = [];
+    const coveredNames = new Set();
+    if (typeof staff12 !== "undefined" && Array.isArray(staff12)) {
+      staff12.forEach(s => {
+        coveredNames.add(s.name);
+        const mineInBatch = files.filter(f => f && f.assignee === s.name);
+        if (mineInBatch.length > 0) {
+          const codesStr = mineInBatch.map(f => `${f.code} (${f.ward || "TDM"})`).join(", ");
+          summaryParts.push(`${s.name} (${codesStr})`);
+        }
+      });
+    }
+    const otherAssignees = [...new Set(files.map(f => f && String(f.assignee || "").trim()).filter(a => a && !coveredNames.has(a)))];
+    otherAssignees.forEach(aName => {
+      const mineInBatch = files.filter(f => f && String(f.assignee || "").trim() === aName);
+      if (mineInBatch.length > 0) {
+        summaryParts.push(`${aName} (${mineInBatch.map(f => `${f.code} (${f.ward || "TDM"})`).join(", ")})`);
+      }
+    });
+    return summaryParts.join("; ");
+  }
+
+  function doesFileLabelMatchBatch(fileObj, histObj) {
+    if (!fileObj || !histObj) return false;
+    const rawHay = [fileObj.batchLabel, fileObj.tenDot, fileObj.docNoOnly].filter(Boolean).join(" | ").trim();
+    if (!rawHay) return false;
+
+    const docNo = String(histObj.docNoOnly || "").trim();
+    if (docNo) {
+      const docRe = new RegExp(`(?:^|[^0-9])${escapeRegExpStr(docNo)}`, "i");
+      if (docRe.test(rawHay)) return true;
+    }
+
+    const seqNum = Number(histObj.seqNum || parseInt(docNo, 10) || 0);
+    if (seqNum > 0) {
+      const seqRe = new RegExp(`(?:^|[^0-9])(?:đợt|dot)\\s*0?${seqNum}(?=$|[^0-9])`, "i");
+      if (seqRe.test(rawHay)) return true;
+    }
+
+    const tenDot = String(histObj.tenDot || histObj.batchNameOnly || "").trim();
+    if (tenDot && tenDot.length >= 6 && rawHay.toLowerCase().includes(tenDot.toLowerCase())) {
+      return true;
+    }
+    return false;
+  }
+
+  function isHistoryBatchEmptyOrBroken(h) {
+    if (!h) return true;
+    const cnt = Number(h.totalFiles || 0);
+    const snapLen = Array.isArray(h.snapshotBatch) ? h.snapshotBatch.length : 0;
+    const sumTrim = String(h.summaryText || "").trim();
+    return cnt === 0 || snapLen === 0 || !sumTrim;
+  }
+
+  function normalizeAndRenumberHistoryBatches() {
+    const emptyReport = { didHeal: false, recoveredBatches: [], repairedMetaCount: 0 };
+    if (!Array.isArray(historyLogs) || historyLogs.length === 0) {
+      window.__cn23LastHealReport = emptyReport;
+      return emptyReport;
+    }
+
+    // 1. Tạo bảng tra cứu đầy đủ hồ sơ chính thức theo Mã biên nhận (code)
     const fileMap = new Map();
     if (typeof RECOVERED_20_STATE !== "undefined" && Array.isArray(RECOVERED_20_STATE.trackingFiles)) {
       RECOVERED_20_STATE.trackingFiles.forEach(f => {
@@ -2542,49 +2849,84 @@
     historyLogs.forEach(h => {
       if (h && Array.isArray(h.snapshotBatch)) {
         h.snapshotBatch.forEach(f => {
-          if (f && f.code) fileMap.set(String(f.code).trim(), f);
+          if (f && f.code && !isDraftFileRecord(f) && !isDeletedDraftRecord(f)) {
+            fileMap.set(String(f.code).trim(), f);
+          }
         });
       }
     });
-    if (Array.isArray(trackingFiles)) {
-      trackingFiles.forEach(f => {
-        if (f && f.code) fileMap.set(String(f.code).trim(), f);
-      });
-    }
+    const officialTracking = Array.isArray(trackingFiles)
+      ? trackingFiles.filter(f => f && f.code && !isDraftFileRecord(f) && !isDeletedDraftRecord(f))
+      : [];
+    const trackingByCode = new Map();
+    officialTracking.forEach((f, idx) => {
+      const c = String(f.code).trim();
+      if (!c) return;
+      fileMap.set(c, f);
+      trackingByCode.set(c, { file: f, trackIdx: idx });
+    });
 
-    // 2. Duyệt từ Đợt cũ nhất (Đợt 1) lên Đợt mới nhất (Đợt N) để tách bạch từng đợt, lọc bỏ mã trùng từ đợt trước
-    const seenCodes = new Set();
+    // 2. Xác định số thứ tự Đợt an toàn (Giữ nguyên số đợt chuẩn Đợt 1..30..31..32, không bao giờ đánh số lại sai nếu nhận danh sách thiếu)
     const total = historyLogs.length;
+    const parsedSeqs = historyLogs.map(h => {
+      const fromField = Number(h && h.seqNum);
+      if (Number.isInteger(fromField) && fromField > 0) return fromField;
+      const fromDoc = parseInt(String((h && h.docNoOnly) || ""), 10);
+      if (Number.isInteger(fromDoc) && fromDoc > 0) return fromDoc;
+      const mDot = String((h && (h.tenDot || h.batchNameOnly || h.batchLabel)) || "").match(/(?:đợt|dot)\s*(\d+)/i);
+      if (mDot) return parseInt(mDot[1], 10);
+      return 0;
+    });
+    const uniqueValidSeqs = new Set(parsedSeqs.filter(n => n > 0));
+    const canPreserveExistingSeq = (uniqueValidSeqs.size === total);
+
+    // 3. PASS 1: Duyệt từ Đợt cũ nhất (Đợt 1) lên Đợt mới nhất (Đợt N) — BẢO TOÀN TUYỆT ĐỐI dữ liệu các đợt đã đủ hồ sơ (như Đợt 1..Đợt 30)
+    const seenCodes = new Set();
+    const healthyBatches = [];
+    const emptyBatches = [];
+    let maxHealthyBatchMs = 0;
+    let maxHealthyFileIdx = -1;
+    let repairedMetaCount = 0;
 
     for (let i = total - 1; i >= 0; i--) {
       const h = historyLogs[i];
-      const seqNum = total - i;
+      const seqNum = canPreserveExistingSeq ? parsedSeqs[i] : (total - i);
       const padNum = String(seqNum).padStart(2, '0');
-      const expectedBatch = buildBatchNameWithSession(seqNum, h.timestamp);
+      const rawTimestamp = String(h.ngayGioLuu || h.timestamp || "").trim();
+      const expectedBatch = buildBatchNameWithSession(seqNum, rawTimestamp);
       const expectedDoc = `${padNum}/BBBG-ĐKCG`;
       const fullBatchLabel = `${expectedBatch} (${expectedDoc})`;
+      const parsedTimeInfo = parseDateTimeInfoVN(rawTimestamp);
+      const resolvedBatchId = (h.batchId !== undefined && h.batchId !== null && String(h.batchId).trim() !== "")
+        ? h.batchId
+        : (h.logId || h.id || (parsedTimeInfo ? parsedTimeInfo.ms : (Date.now() - i * 1000)));
 
+      h.logId = resolvedBatchId;
+      h.batchId = resolvedBatchId;
       h.seqNum = seqNum;
+      h.tenDot = expectedBatch;
       h.batchNameOnly = expectedBatch;
       h.docNoOnly = expectedDoc;
+      h.ngayGioLuu = rawTimestamp;
+      h.timestamp = rawTimestamp;
       h.batchLabel = fullBatchLabel;
 
       const candidateFiles = [];
       const candidateCodeSet = new Set();
 
-      // Bóc tách người thụ lý & mã hồ sơ từ summaryText của đợt đó trước (vì summaryText lưu chuẩn danh sách mã lúc bấm lưu đợt)
+      // Bóc tách người thụ lý & mã hồ sơ từ summaryText của đợt đó trước (hỗ trợ cả mã 3-6 số sau dấu gạch ngang và cả phân cách ; hoặc |)
       const summaryStr = String(h.summaryText || "");
-      const hasCodesInSummary = /\b\d{6}-\d{4}\b/.test(summaryStr);
+      const hasCodesInSummary = /\d{6}-\d{3,6}/.test(summaryStr);
 
       if (hasCodesInSummary) {
-        const segments = summaryStr.split(";");
+        const segments = summaryStr.split(/[;|]/);
         segments.forEach(seg => {
           const sTrim = seg.trim();
           if (!sTrim) return;
-          const mAssignee = sTrim.match(/^([^(]+)\(([\s\S]+)\)$/);
+          const mAssignee = sTrim.match(/^([^(:]+?)(?::\s*\d+)?\s*\(([\s\S]+)\)$/);
           const segAssignee = mAssignee ? mAssignee[1].trim() : "";
           const innerStr = mAssignee ? mAssignee[2] : sTrim;
-          const itemMatches = [...innerStr.matchAll(/(\d{6}-\d{4})\s*(?:\(([^)]+)\))?/g)];
+          const itemMatches = [...innerStr.matchAll(/(\d{6}-\d{3,6})\s*(?:\(([^)]+)\))?/g)];
           itemMatches.forEach(m => {
             const c = m[1].trim();
             const w = (m[2] || "TDM").trim();
@@ -2607,9 +2949,13 @@
                 diff: "NORM",
                 isLanAnhSpecial: false,
                 assignee: segAssignee,
-                receiveDate: "2026-11-10",
+                receiveDate: (parsedTimeInfo && parsedTimeInfo.dateKey) || "2026-11-10",
                 dueDate: "2026-11-20",
-                syncedAt: h.timestamp || "",
+                syncedAt: rawTimestamp,
+                ngayGioLuu: rawTimestamp,
+                batchId: resolvedBatchId,
+                tenDot: expectedBatch,
+                docNoOnly: expectedDoc,
                 batchLabel: fullBatchLabel,
                 status: "PROCESSING"
               });
@@ -2625,78 +2971,339 @@
           candidateCodeSet.add(c);
           const latestObj = fileMap.get(c) || f;
           const cloned = JSON.parse(JSON.stringify(latestObj));
-          if (f.assignee) cloned.assignee = f.assignee;
+          if (f.assignee && !cloned.assignee) cloned.assignee = f.assignee;
           candidateFiles.push(cloned);
         });
       }
 
-      // Đánh dấu mã đã thuộc về đợt này để các đợt sau tuyệt đối không cộng dồn lại
-      candidateFiles.forEach(f => {
-        const c = String(f.code).trim();
-        seenCodes.add(c);
-        if (!f.rawProc) f.rawProc = f.type || "";
-        if (typeof cleanProcName === "function") {
-          f.type = cleanProcName(f.rawProc || f.type);
-        }
-        f.batchId = h.logId;
-        f.batchLabel = fullBatchLabel;
-
-        const mainTrack = Array.isArray(trackingFiles) ? trackingFiles.find(t => String(t.code).trim() === c) : null;
-        if (mainTrack) {
-          mainTrack.batchId = h.logId;
-          mainTrack.batchLabel = fullBatchLabel;
-          if (!mainTrack.rawProc) mainTrack.rawProc = mainTrack.type || "";
+      if (candidateFiles.length > 0) {
+        // Đợt đầy đủ dữ liệu (VD: Đợt 1 .. Đợt 30) -> Giữ nguyên tuyệt đối danh sách hồ sơ, chỉ đồng nhất các trường định danh
+        candidateFiles.forEach(f => {
+          const c = String(f.code).trim();
+          seenCodes.add(c);
+          if (!f.rawProc) f.rawProc = f.type || "";
           if (typeof cleanProcName === "function") {
-            mainTrack.type = cleanProcName(mainTrack.rawProc || mainTrack.type);
+            f.type = cleanProcName(f.rawProc || f.type);
           }
-          f.assignee = mainTrack.assignee || f.assignee;
-          f.ward = mainTrack.ward || f.ward;
-          f.owner = mainTrack.owner || f.owner;
-          f.dueDate = mainTrack.dueDate || f.dueDate;
-          f.receiveDate = mainTrack.receiveDate || f.receiveDate;
-          f.rawProc = mainTrack.rawProc || f.rawProc;
-          f.type = mainTrack.type || f.type;
+          f.batchId = resolvedBatchId;
+          f.tenDot = expectedBatch;
+          f.docNoOnly = expectedDoc;
+          f.ngayGioLuu = rawTimestamp || f.ngayGioLuu || f.syncedAt || "";
+          if (!f.syncedAt && f.ngayGioLuu) f.syncedAt = f.ngayGioLuu;
+          f.batchLabel = fullBatchLabel;
+
+          const trackEntry = trackingByCode.get(c);
+          if (trackEntry) {
+            const mainTrack = trackEntry.file;
+            if (trackEntry.trackIdx > maxHealthyFileIdx) maxHealthyFileIdx = trackEntry.trackIdx;
+            if (!mainTrack.batchId || String(mainTrack.batchId) !== String(resolvedBatchId) || !mainTrack.tenDot || !mainTrack.ngayGioLuu) {
+              repairedMetaCount++;
+            }
+            mainTrack.batchId = resolvedBatchId;
+            mainTrack.tenDot = expectedBatch;
+            mainTrack.docNoOnly = expectedDoc;
+            mainTrack.ngayGioLuu = rawTimestamp || mainTrack.ngayGioLuu || mainTrack.syncedAt || "";
+            if (!mainTrack.syncedAt && mainTrack.ngayGioLuu) mainTrack.syncedAt = mainTrack.ngayGioLuu;
+            mainTrack.batchLabel = fullBatchLabel;
+            if (!mainTrack.rawProc) mainTrack.rawProc = mainTrack.type || "";
+            if (typeof cleanProcName === "function") {
+              mainTrack.type = cleanProcName(mainTrack.rawProc || mainTrack.type);
+            }
+            f.assignee = mainTrack.assignee || f.assignee;
+            f.ward = mainTrack.ward || f.ward;
+            f.owner = mainTrack.owner || f.owner;
+            f.dueDate = mainTrack.dueDate || f.dueDate;
+            f.receiveDate = mainTrack.receiveDate || f.receiveDate;
+            f.rawProc = mainTrack.rawProc || f.rawProc;
+            f.type = mainTrack.type || f.type;
+          }
+        });
+
+        h.snapshotBatch = candidateFiles;
+        h.totalFiles = candidateFiles.length;
+        h.summaryText = buildBatchSummaryTextFromFiles(candidateFiles);
+        healthyBatches.push(h);
+        if (parsedTimeInfo && parsedTimeInfo.ms > maxHealthyBatchMs) {
+          maxHealthyBatchMs = parsedTimeInfo.ms;
+        }
+      } else {
+        // Phát hiện đợt đang bị lỗi 0 bộ / trống chi tiết phân bổ (VD: Đợt 31, Đợt 32) -> Đưa vào danh sách Auto-Heal
+        emptyBatches.push({
+          hist: h,
+          timeInfo: parsedTimeInfo || parseDateTimeInfoVN(h.logId),
+          ms: (parsedTimeInfo && parsedTimeInfo.ms) || (Number(h.logId) >= 1600000000000 ? Number(h.logId) : 0),
+          dateKey: (parsedTimeInfo && parsedTimeInfo.dateKey) || "",
+          seqNum: seqNum,
+          recoveredFiles: []
+        });
+      }
+    }
+
+    // 4. PASS 2 (AUTO-HEAL / RECOVERY): Tự động quét toàn bộ trackingFiles từ Google Sheets để nối lại hồ sơ cho các đợt bị 0 bộ!
+    const recoveredBatches = [];
+    if (emptyBatches.length > 0 && officialTracking.length > 0) {
+      // Sắp xếp các đợt bị lỗi theo thời gian tăng dần (VD: Đợt 31 lúc 11:52 trước -> Đợt 32 lúc 22:03 sau)
+      emptyBatches.sort((a, b) => {
+        if (a.ms && b.ms && a.ms !== b.ms) return a.ms - b.ms;
+        return a.seqNum - b.seqNum;
+      });
+
+      const unclaimedEntries = [];
+      officialTracking.forEach((f, idx) => {
+        const c = String(f.code || "").trim();
+        if (!c || seenCodes.has(c)) return;
+        unclaimedEntries.push({ file: f, trackIdx: idx });
+      });
+
+      const pendingSameDayNoTime = [];
+
+      unclaimedEntries.forEach(entry => {
+        const f = entry.file;
+        const c = String(f.code || "").trim();
+        if (!c || seenCodes.has(c)) return;
+
+        const fBatchId = String(f.batchId !== undefined && f.batchId !== null ? f.batchId : "").trim();
+        const fHasMissingBatchId = !fBatchId || fBatchId === "null" || fBatchId === "undefined";
+        const fTimeInfo = parseDateTimeInfoVN(f.ngayGioLuu || f.syncedAt);
+        const fRecDateInfo = parseDateTimeInfoVN(f.receiveDate);
+        const fRecDateKey = (fRecDateInfo && fRecDateInfo.dateKey) || normalizeIsoDateYear(f.receiveDate) || extractDateKeyFromCode(c) || "";
+        const fDateKey = (fTimeInfo && fTimeInfo.dateKey) || fRecDateKey;
+        const fIdInfo = parseDateTimeInfoVN(f.id);
+        const fEffectiveMs = (fTimeInfo && fTimeInfo.hasTime) ? fTimeInfo.ms : (fIdInfo ? fIdInfo.ms : 0);
+
+        const fPointsToHealthyBatch = healthyBatches.some(hb =>
+          (!fHasMissingBatchId && fBatchId === String(hb.batchId || hb.logId)) ||
+          doesFileLabelMatchBatch(f, hb)
+        );
+
+        let chosen = null;
+
+        // Mức 1: Khớp chính xác mã batchId / logId
+        if (!fHasMissingBatchId) {
+          chosen = emptyBatches.find(eb =>
+            String(eb.hist.batchId) === fBatchId || String(eb.hist.logId) === fBatchId
+          ) || null;
+        }
+
+        // Mức 2: Khớp chính xác Số biên bản / Tên đợt trong batchLabel hoặc tenDot (VD: "Đợt 31", "31/BBBG-ĐKCG")
+        if (!chosen) {
+          chosen = emptyBatches.find(eb => doesFileLabelMatchBatch(f, eb.hist)) || null;
+        }
+
+        // Mức 3: Khớp thời gian lưu (syncedAt / ngayGioLuu) quanh mốc giờ của đợt (±120 phút -> chọn đợt gần mốc giờ nhất)
+        if (!chosen && fTimeInfo && fTimeInfo.hasTime) {
+          const MAX_WINDOW_MS = 120 * 60 * 1000;
+          let bestDiff = Infinity;
+          emptyBatches.forEach(eb => {
+            if (!eb.ms) return;
+            const diff = Math.abs(fTimeInfo.ms - eb.ms);
+            if (diff <= MAX_WINDOW_MS && diff < bestDiff) {
+              bestDiff = diff;
+              chosen = eb;
+            }
+          });
+        }
+
+        // Mức 4: Khớp cùng ngày lưu / ngày tiếp nhận / ngày tạo bản ghi (VD: cùng ngày 01/12/2026)
+        if (!chosen && !fPointsToHealthyBatch) {
+          const candidateDateKeys = [];
+          if (fTimeInfo && fTimeInfo.dateKey) candidateDateKeys.push(fTimeInfo.dateKey);
+          if (fRecDateKey && !candidateDateKeys.includes(fRecDateKey)) candidateDateKeys.push(fRecDateKey);
+          if (fIdInfo && fIdInfo.dateKey && !candidateDateKeys.includes(fIdInfo.dateKey)) candidateDateKeys.push(fIdInfo.dateKey);
+
+          let matchedDateKey = "";
+          let sameDayBatches = [];
+          for (let dkIdx = 0; dkIdx < candidateDateKeys.length; dkIdx++) {
+            const dk = candidateDateKeys[dkIdx];
+            const foundDay = emptyBatches.filter(eb => eb.dateKey === dk);
+            if (foundDay.length > 0) {
+              matchedDateKey = dk;
+              sameDayBatches = foundDay;
+              break;
+            }
+          }
+
+          if (sameDayBatches.length === 1) {
+            chosen = sameDayBatches[0];
+          } else if (sameDayBatches.length > 1) {
+            const fTimeMatchesSameDay = Boolean(fTimeInfo && fTimeInfo.hasTime && fTimeInfo.dateKey === matchedDateKey);
+            if (fTimeMatchesSameDay) {
+              // Có giờ lưu cụ thể trong đúng ngày đó -> chọn đợt gần giờ nhất
+              let bestDiff = Infinity;
+              sameDayBatches.forEach(eb => {
+                const diff = Math.abs(fTimeInfo.ms - eb.ms);
+                if (diff < bestDiff) {
+                  bestDiff = diff;
+                  chosen = eb;
+                }
+              });
+            } else if (fIdInfo && fIdInfo.ms) {
+              // Có mốc thời điểm nạp hồ sơ (id = Date.now()) -> hồ sơ nạp trước giờ lưu đợt nào thì thuộc đợt đó
+              const nextOrSame = sameDayBatches.find(eb => eb.ms && eb.ms >= fIdInfo.ms - 15 * 60 * 1000);
+              chosen = nextOrSame || sameDayBatches[sameDayBatches.length - 1];
+            } else {
+              pendingSameDayNoTime.push({ entry, sameDayBatches });
+              return;
+            }
+          }
+        }
+
+        // Mức 5: Hồ sơ bị khuyết batchId / mồ côi nằm sau đợt hợp lệ cuối cùng (VD: lưu sau Đợt 30 ngày 30/11)
+        if (!chosen && fHasMissingBatchId && !fPointsToHealthyBatch) {
+          if (fEffectiveMs > 0 && (maxHealthyBatchMs === 0 || fEffectiveMs >= maxHealthyBatchMs - 60 * 60 * 1000)) {
+            const nextOrSame = emptyBatches.find(eb => eb.ms && eb.ms >= fEffectiveMs - 15 * 60 * 1000);
+            if (nextOrSame) {
+              chosen = nextOrSame;
+            } else {
+              let bestDiff = Infinity;
+              emptyBatches.forEach(eb => {
+                if (!eb.ms) return;
+                const diff = Math.abs(fEffectiveMs - eb.ms);
+                if (diff < bestDiff) {
+                  bestDiff = diff;
+                  chosen = eb;
+                }
+              });
+            }
+          } else if (entry.trackIdx > maxHealthyFileIdx) {
+            chosen = emptyBatches[emptyBatches.length - 1];
+          }
+        }
+
+        if (chosen) {
+          seenCodes.add(c);
+          chosen.recoveredFiles.push(f);
         }
       });
 
-      h.snapshotBatch = candidateFiles;
-      h.totalFiles = candidateFiles.length;
-
-      // Xây dựng lại Chi Tiết Phân Bổ (summaryText) CHỈ gồm hồ sơ riêng của đợt này
-      const summaryParts = [];
-      if (typeof staff12 !== "undefined" && Array.isArray(staff12)) {
-        staff12.forEach(s => {
-          const mineInBatch = candidateFiles.filter(f => f.assignee === s.name);
-          if (mineInBatch.length > 0) {
-            const codesStr = mineInBatch.map(f => `${f.code} (${f.ward})`).join(", ");
-            summaryParts.push(`${s.name} (${codesStr})`);
+      // Xử lý các hồ sơ cùng ngày nhưng hoàn toàn khuyết giờ lưu và khuyết epoch id (nếu có)
+      if (pendingSameDayNoTime.length > 0) {
+        pendingSameDayNoTime.forEach((item, idx) => {
+          const c = String(item.entry.file.code || "").trim();
+          if (!c || seenCodes.has(c)) return;
+          const emptyTargets = item.sameDayBatches.filter(eb => eb.recoveredFiles.length === 0);
+          let chosen;
+          if (emptyTargets.length === 1) {
+            chosen = emptyTargets[0];
+          } else {
+            const targetPool = emptyTargets.length > 0 ? emptyTargets : item.sameDayBatches;
+            const bucketIdx = Math.min(
+              targetPool.length - 1,
+              Math.floor((idx * targetPool.length) / pendingSameDayNoTime.length)
+            );
+            chosen = targetPool[bucketIdx];
+          }
+          if (chosen) {
+            seenCodes.add(c);
+            chosen.recoveredFiles.push(item.entry.file);
           }
         });
       }
-      const coveredNames = new Set((typeof staff12 !== "undefined" && Array.isArray(staff12)) ? staff12.map(s => s.name) : []);
-      const otherAssignees = [...new Set(candidateFiles.map(f => f.assignee).filter(a => a && !coveredNames.has(a)))];
-      otherAssignees.forEach(aName => {
-        const mineInBatch = candidateFiles.filter(f => f.assignee === aName);
-        if (mineInBatch.length > 0) {
-          summaryParts.push(`${aName} (${mineInBatch.map(f => `${f.code} (${f.ward})`).join(", ")})`);
+
+      // Cập nhật ngược lại toàn bộ thông tin đồng nhất vào từng hồ sơ và từng đợt vừa khôi phục
+      emptyBatches.forEach(eb => {
+        const h = eb.hist;
+        if (eb.recoveredFiles.length > 0) {
+          const healedBatchId = h.batchId || h.logId || Date.now();
+          const healedTenDot = h.tenDot || h.batchNameOnly;
+          const healedDocNo = h.docNoOnly;
+          const healedFullLabel = h.batchLabel;
+          const healedStamp = h.ngayGioLuu || h.timestamp || getNowTimestampVN();
+
+          const rebuiltSnapshot = eb.recoveredFiles.map(mainTrack => {
+            if (!mainTrack.rawProc) mainTrack.rawProc = mainTrack.type || "";
+            if (typeof cleanProcName === "function") {
+              mainTrack.type = cleanProcName(mainTrack.rawProc || mainTrack.type);
+            }
+            mainTrack.batchId = healedBatchId;
+            mainTrack.tenDot = healedTenDot;
+            mainTrack.docNoOnly = healedDocNo;
+            mainTrack.batchLabel = healedFullLabel;
+            mainTrack.ngayGioLuu = healedStamp;
+            if (!mainTrack.syncedAt) mainTrack.syncedAt = healedStamp;
+            return JSON.parse(JSON.stringify(mainTrack));
+          });
+
+          h.logId = healedBatchId;
+          h.batchId = healedBatchId;
+          h.tenDot = healedTenDot;
+          h.batchNameOnly = healedTenDot;
+          h.ngayGioLuu = healedStamp;
+          h.timestamp = healedStamp;
+          h.snapshotBatch = rebuiltSnapshot;
+          h.totalFiles = rebuiltSnapshot.length;
+          h.summaryText = buildBatchSummaryTextFromFiles(rebuiltSnapshot);
+
+          recoveredBatches.push({
+            seqNum: h.seqNum,
+            tenDot: healedTenDot,
+            docNo: healedDocNo,
+            timestamp: healedStamp,
+            count: rebuiltSnapshot.length
+          });
+        } else {
+          h.snapshotBatch = [];
+          h.totalFiles = 0;
+          h.summaryText = "";
         }
       });
-
-      h.summaryText = summaryParts.join("; ");
     }
 
     if (historyLogs.length > 0) {
       window.lastSavedBatchForPrint = JSON.parse(JSON.stringify(historyLogs[0].snapshotBatch || []));
     }
+
+    const report = {
+      didHeal: recoveredBatches.length > 0,
+      recoveredBatches,
+      repairedMetaCount
+    };
+    window.__cn23LastHealReport = report;
+    if (report.didHeal) {
+      try {
+        console.info("[CN23 Auto-Heal] Đã tự động khôi phục các đợt bị 0 bộ:", recoveredBatches);
+      } catch (e) {}
+    }
+    return report;
   }
-  normalizeAndRenumberHistoryBatches();
+
+  let lastAutoHealSyncSig = "";
+  let lastAutoHealSyncTimeMs = 0;
+
+  async function runManualAutoHealRecovery() {
+    setCloudStatusBadge("🔧 Đang quét Google Sheets để khôi phục Đợt 0 bộ...");
+    const hadEmptyBefore = Array.isArray(historyLogs) && historyLogs.some(isHistoryBatchEmptyOrBroken);
+    if (IS_RUNNING_IN_GAS || getActiveGoogleScriptUrl()) {
+      await pullStateFromGoogleSheets(true);
+    }
+    const report = normalizeAndRenumberHistoryBatches();
+    recalculateStaffStatsFromTracking();
+    renderAll();
+
+    const recovered = (report && report.recoveredBatches) || [];
+    if (recovered.length > 0) {
+      saveStateToStorage(false, false, true);
+      const detailLines = recovered.map(b => `• ${b.tenDot} (${b.docNo} — ${b.timestamp}): đã khôi phục ${b.count} bộ`).join("\n");
+      alert(`✅ AUTO-HEAL THÀNH CÔNG! Đã tự động nối lại dữ liệu và đồng bộ ngược lên Google Sheets:\n\n${detailLines}`);
+    } else if (hadEmptyBefore && !historyLogs.some(isHistoryBatchEmptyOrBroken)) {
+      saveStateToStorage(false, false, true);
+      alert("✅ Đã tự động khôi phục đầy đủ các đợt bị 0 bộ và đồng bộ ngược lên Google Sheets!");
+    } else if (historyLogs.some(isHistoryBatchEmptyOrBroken)) {
+      const stillEmpty = historyLogs.filter(isHistoryBatchEmptyOrBroken).map(h => `${h.batchNameOnly || h.batchLabel} (${h.timestamp})`).join(", ");
+      alert(`⚠️ Vẫn còn đợt chưa tìm thấy hồ sơ tương ứng trong danh sách hồ sơ hiện tại: ${stillEmpty}.\nVui lòng kiểm tra xem các hồ sơ của đợt đó đã có trong Sheet "HoSo" trên Google Sheets chưa.`);
+    } else {
+      alert("✅ Toàn bộ các đợt trong Lịch sử đều đang đầy đủ số liệu & chi tiết phân bổ (không có đợt nào bị 0 bộ)!");
+    }
+  }
+
+  const initialBootHealReport = normalizeAndRenumberHistoryBatches();
 
   function recalculateStaffStatsFromTracking() {
     if (Array.isArray(trackingFiles)) {
       trackingFiles = trackingFiles.filter(f => !isDraftFileRecord(f) && !isDeletedDraftRecord(f));
     }
     sanitizeAndFixAllFileDates();
-    normalizeAndRenumberHistoryBatches();
+    const healReport = normalizeAndRenumberHistoryBatches();
 
     const latestBatchFiles = (historyLogs.length > 0 && Array.isArray(historyLogs[0].snapshotBatch))
       ? historyLogs[0].snapshotBatch
@@ -2721,6 +3328,7 @@
     if (historyLogs.length > 0) {
       window.lastSavedBatchForPrint = JSON.parse(JSON.stringify(historyLogs[0].snapshotBatch || []));
     }
+    return healReport;
   }
 
   function setCloudStatusBadge(text, isError = false) {
@@ -2739,19 +3347,24 @@
       f.id, f.code, f.ward, f.owner || "", f.type || "", f.diff || "NORM",
       f.isLanAnhSpecial ? 1 : 0, f.assignee || "", f.receiveDate || "",
       f.dueDate || "", f.syncedAt || "", f.batchLabel || "", f.status || "PROCESSING", f.locked ? 1 : 0,
-      f.rawProc || f.type || ""
+      f.rawProc || f.type || "",
+      f.batchId !== undefined && f.batchId !== null ? f.batchId : "",
+      f.tenDot || "",
+      f.ngayGioLuu || f.syncedAt || ""
     ];
     // Đồng bộ trực tiếp hàng chờ Bước 2 (currentBatch - gắn cờ DRAFT_NHAP, batchId = null) lên đám mây
     const bArr = currentBatch.map(b => packFile({
       ...b,
       status: "DRAFT_NHAP",
       batchId: null,
+      tenDot: "",
       batchLabel: "DRAFT_NHAP"
     }));
     const officialTracking = trackingFiles.filter(f => !isDraftFileRecord(f) && !isDeletedDraftRecord(f));
     const tArr = officialTracking.map(packFile);
-    const hArr = historyLogs.slice(0, 15).map(h => [
-      h.logId, h.seqNum, h.timestamp, h.batchNameOnly, h.docNoOnly, h.totalFiles, h.summaryText || "",
+    // Gửi đầy đủ tất cả các đợt lịch sử (không cắt ngắn 15 đợt để tránh sai lệch số thứ tự đợt khi > 15 đợt)
+    const hArr = historyLogs.map(h => [
+      h.batchId || h.logId, h.seqNum, h.ngayGioLuu || h.timestamp, h.tenDot || h.batchNameOnly, h.docNoOnly, h.totalFiles, h.summaryText || "",
       Array.isArray(h.snapshotBatch) ? h.snapshotBatch.map(f => f.code) : []
     ]);
     readAlgoSettingsFromInputs();
@@ -2766,7 +3379,10 @@
         id: a[0], code: a[1], fullCode: a[1], ward: a[2], owner: a[3], type: a[4],
         diff: a[5], isLanAnhSpecial: Boolean(a[6]), assignee: a[7], receiveDate: a[8],
         dueDate: a[9], syncedAt: a[10], batchLabel: a[11], status: a[12] || "PROCESSING", locked: Boolean(a[13]),
-        rawProc: a[14] || a[4] || ""
+        rawProc: a[14] || a[4] || "",
+        batchId: (a[15] !== undefined && a[15] !== "") ? a[15] : null,
+        tenDot: a[16] || "",
+        ngayGioLuu: a[17] || a[10] || ""
       });
       const restoredStaff = obj.s.map(a => ({
         id: a[0], name: a[1], active: Boolean(a[2]), hardPct: a[3], capPct: a[4], wardGroup: a[5],
@@ -2779,11 +3395,15 @@
         let snap = [];
         if (batchCodes.length > 0) {
           snap = batchCodes.map(c => restoredTrack.find(f => f.code === c)).filter(Boolean);
-        } else if (a[4]) {
+        } else if (a[0]) {
+          snap = restoredTrack.filter(f => f.batchId && String(f.batchId) === String(a[0]));
+        }
+        if (snap.length === 0 && a[4]) {
           snap = restoredTrack.filter(f => f.batchLabel && f.batchLabel.includes(a[4]));
         }
         return {
-          logId: a[0], seqNum: a[1], timestamp: a[2], batchNameOnly: a[3], docNoOnly: a[4],
+          logId: a[0], batchId: a[0], seqNum: a[1], timestamp: a[2], ngayGioLuu: a[2],
+          batchNameOnly: a[3], tenDot: a[3], docNoOnly: a[4],
           batchLabel: `${a[3]} (${a[4]})`, totalFiles: a[5], summaryText: a[6],
           snapshotBatch: snap
         };
@@ -2834,6 +3454,9 @@
         }
         if (!res.batchLabel && fb.batchLabel) res.batchLabel = fb.batchLabel;
         if (!res.batchId && fb.batchId) res.batchId = fb.batchId;
+        if (!res.tenDot && fb.tenDot) res.tenDot = fb.tenDot;
+        if (!res.ngayGioLuu && fb.ngayGioLuu) res.ngayGioLuu = fb.ngayGioLuu;
+        if (!res.syncedAt && fb.syncedAt) res.syncedAt = fb.syncedAt;
       }
       if (baseRich) {
         if ((!res.owner || res.owner === "Theo HS 1 cửa") && baseRich.owner && baseRich.owner !== "Theo HS 1 cửa") {
@@ -2881,10 +3504,17 @@
 
     const mergedTracking = Array.from(mergedTrackMap.values());
 
-    // 3. Hợp nhất Lịch sử các đợt (historyLogs) theo Số Biên Bản (docNoOnly) / logId
+    // 3. Hợp nhất Lịch sử các đợt (historyLogs) theo thứ tự Đợt / Số Biên Bản (docNoOnly) / logId
     const lHist = Array.isArray(localHist) ? localHist : [];
     const rHist = Array.isArray(remoteHist) ? remoteHist : [];
-    const histKey = h => String(h.docNoOnly || h.batchNameOnly || h.logId || "").trim();
+    const histKey = h => {
+      if (!h) return "";
+      const seqFromField = Number(h.seqNum);
+      if (Number.isInteger(seqFromField) && seqFromField > 0) return `SEQ_${seqFromField}`;
+      const seqFromDoc = parseInt(String(h.docNoOnly || ""), 10);
+      if (Number.isInteger(seqFromDoc) && seqFromDoc > 0) return `SEQ_${seqFromDoc}`;
+      return String(h.docNoOnly || h.batchNameOnly || h.logId || h.id || "").trim();
+    };
 
     const mergedHistMap = new Map();
     const baseHistList = preferRemote && rHist.length >= lHist.length ? rHist : lHist;
@@ -2904,7 +3534,7 @@
       if (!mergedHistMap.has(k)) {
         mergedHistMap.set(k, JSON.parse(JSON.stringify(sh)));
       } else {
-        // Gộp nối tiếp các mã hồ sơ trong cùng 1 đợt từ cả 2 Admin (không để mất hồ sơ chèn bổ sung)
+        // Gộp nối tiếp các mã hồ sơ trong cùng 1 đợt từ cả 2 Admin (không để mất hồ sơ chèn bổ sung hay bản đã Auto-Heal)
         const targetH = mergedHistMap.get(k);
         const snapMap = new Map();
         (Array.isArray(targetH.snapshotBatch) ? targetH.snapshotBatch : []).forEach(f => {
@@ -2933,11 +3563,15 @@
       return Number(b.logId || 0) - Number(a.logId || 0);
     });
 
+    const remoteEmptyHistCount = rHist.filter(isHistoryBatchEmptyOrBroken).length;
+    const mergedEmptyHistCount = mergedHistory.filter(isHistoryBatchEmptyOrBroken).length;
+
     return {
       mergedTracking,
       mergedHistory,
       addedFromRemote,
-      localHadExtra: mergedTracking.length > rTrack.length
+      localHadExtra: mergedTracking.length > rTrack.length,
+      remoteHadEmptyHealedLocally: remoteEmptyHistCount > mergedEmptyHistCount
     };
   }
 
@@ -2949,15 +3583,35 @@
       lastKnownSyncVersion = Math.max(Date.now(), (Number(lastKnownSyncVersion) || 0) + 1000);
       lastLocalSaveTimeMs = Date.now();
     }
-    localStorage.setItem('cn23_v4_staff12', JSON.stringify(staff12));
-    localStorage.setItem('cn23_v4_tracking', JSON.stringify(trackingFiles));
-    localStorage.setItem('cn23_v4_history', JSON.stringify(historyLogs));
-    localStorage.setItem('cn23_v4_batch', JSON.stringify(currentBatch));
-    localStorage.setItem('cn23_v4_sync_ver', String(lastKnownSyncVersion));
-    if (isExplicitReset) {
-      localStorage.setItem('cn23_v4_explicit_reset', '1');
-    } else if (trackingFiles.length > 0 || currentBatch.length > 0) {
-      localStorage.removeItem('cn23_v4_explicit_reset');
+    try {
+      localStorage.setItem('cn23_v4_staff12', JSON.stringify(staff12));
+      localStorage.setItem('cn23_v4_tracking', JSON.stringify(trackingFiles));
+      try {
+        localStorage.setItem('cn23_v4_history', JSON.stringify(historyLogs));
+      } catch (histQuotaErr) {
+        // Nếu bộ nhớ trình duyệt (~5MB) gần đầy khi dữ liệu tích lũy hàng nghìn hồ sơ -> lưu bản gọn vào localStorage, vẫn đẩy bản đầy đủ lên Google Sheets
+        const slimHistory = historyLogs.map(h => ({
+          ...h,
+          snapshotBatch: Array.isArray(h.snapshotBatch)
+            ? h.snapshotBatch.map(f => ({
+                id: f.id, code: f.code, ward: f.ward, owner: f.owner, type: f.type,
+                assignee: f.assignee, receiveDate: f.receiveDate, dueDate: f.dueDate,
+                syncedAt: f.syncedAt, ngayGioLuu: f.ngayGioLuu, batchId: f.batchId,
+                tenDot: f.tenDot, docNoOnly: f.docNoOnly, batchLabel: f.batchLabel, status: f.status
+              }))
+            : []
+        }));
+        try { localStorage.setItem('cn23_v4_history', JSON.stringify(slimHistory)); } catch (e2) {}
+      }
+      localStorage.setItem('cn23_v4_batch', JSON.stringify(currentBatch));
+      localStorage.setItem('cn23_v4_sync_ver', String(lastKnownSyncVersion));
+      if (isExplicitReset) {
+        localStorage.setItem('cn23_v4_explicit_reset', '1');
+      } else if (trackingFiles.length > 0 || currentBatch.length > 0) {
+        localStorage.removeItem('cn23_v4_explicit_reset');
+      }
+    } catch (storageErr) {
+      try { console.warn("[CN23 Storage] Bộ nhớ cục bộ trình duyệt đầy, vẫn tiếp tục đồng bộ lên Google Sheets:", storageErr); } catch (e) {}
     }
 
     if (!isApplyingRemoteState && !skipCloudPush) {
@@ -2998,11 +3652,29 @@
       try { localBroadcastChan.postMessage(envelopeStr); } catch (e) {}
     }
 
+    // Chống vượt ngưỡng gói tin MQTT công cộng (~180KB) khi dữ liệu lớn (50-500+ đợt, 1.000-5.000+ hồ sơ):
+    // Nếu có Google Sheets và gói tin vượt 180KB -> gửi tín hiệu Ping siêu nhẹ (~180 byte) qua MQTT để các máy khác lập tức kéo full 100% từ Google Sheets (không bao giờ mất đợt hay rớt kết nối!)
+    const hasGoogleSheetsBackend = Boolean(IS_RUNNING_IN_GAS || getActiveGoogleScriptUrl());
+    const MQTT_SAFE_MAX_BYTES = 180000;
+    let mqttPayloadToPublish = envelopeStr;
+    if (envelopeStr.length > MQTT_SAFE_MAX_BYTES && hasGoogleSheetsBackend) {
+      mqttPayloadToPublish = JSON.stringify({
+        v: syncVer,
+        u: updatedAt,
+        c: CLIENT_INSTANCE_ID,
+        r: isExplicitReset ? 1 : 0,
+        pingOnly: 1,
+        gs: 1,
+        totalFiles: trackingFiles.length,
+        totalBatches: historyLogs.length
+      });
+    }
+
     let publishedCount = 0;
     activeMqttClients.forEach(client => {
       try {
         if (client && client.connected) {
-          client.publish(MQTT_CLOUD_TOPIC, envelopeStr, { qos: 1, retain: true });
+          client.publish(MQTT_CLOUD_TOPIC, mqttPayloadToPublish, { qos: 1, retain: true });
           publishedCount++;
         }
       } catch (e) {}
@@ -3097,24 +3769,32 @@
     const remoteDraftSig = getDraftQueueSignature(remoteDraftQueue);
     const draftQueueChanged = (localDraftSig !== remoteDraftSig) && (Date.now() - lastDraftEditTimeMs >= 3000);
 
+    const localHasEmptyBatch = Array.isArray(historyLogs) && historyLogs.some(isHistoryBatchEmptyOrBroken);
+    const remoteHasEmptyBatch = Array.isArray(remote.historyLogs) && remote.historyLogs.some(isHistoryBatchEmptyOrBroken);
+
     const shouldApply =
       forceApply ||
       remoteVer > lastKnownSyncVersion ||
       draftQueueChanged ||
       mergeRes.addedFromRemote > 0 ||
       mergeRes.mergedHistory.length > historyLogs.length ||
+      localHasEmptyBatch ||
       (isFreshBrowser && !remoteIsEmpty);
 
     if (!shouldApply) {
-      if (mergeRes.localHadExtra) {
-        lastKnownSyncVersion = Math.max(Date.now(), remoteVer + 1000);
-        pushStateToCloud(false);
+      if (mergeRes.localHadExtra || (remoteHasEmptyBatch && !localHasEmptyBatch)) {
+        const nowMs = Date.now();
+        if (nowMs - lastAutoHealSyncTimeMs > 15000) {
+          lastAutoHealSyncTimeMs = nowMs;
+          lastKnownSyncVersion = Math.max(nowMs, remoteVer + 2000);
+          saveStateToStorage(false, false, true);
+        }
       }
       return false;
     }
 
     const remoteNeedsCleanMigration =
-      (Array.isArray(remote.historyLogs) && remote.historyLogs.length > 1 && remote.historyLogs.some(h => !String(h.batchNameOnly || "").includes(" - ") || Number(h.totalFiles) > 30)) ||
+      (Array.isArray(remote.historyLogs) && remote.historyLogs.length > 1 && remote.historyLogs.some(h => !String(h.batchNameOnly || "").includes(" - "))) ||
       (remoteOfficialTracking.some(f => String(f.type || "").includes("CNVPDK_") || String(f.type || "").includes("1.013") || String(f.type || "").includes("1.115")));
 
     isApplyingRemoteState = true;
@@ -3143,12 +3823,26 @@
     }
 
     sanitizeAndFixAllFileDates();
-    recalculateStaffStatsFromTracking();
-    normalizeAndRenumberHistoryBatches();
+    // Tự động kích hoạt Auto-Heal nối lại các đợt bị 0 bộ (như Đợt 31, Đợt 32) từ trackingFiles trên Google Sheets
+    const healReport = recalculateStaffStatsFromTracking();
+    const didAutoHeal = Boolean(healReport && healReport.didHeal);
+    const healedStillNeedsCloudUpdate = Boolean(
+      didAutoHeal ||
+      mergeRes.remoteHadEmptyHealedLocally ||
+      (remoteHasEmptyBatch && !historyLogs.some(isHistoryBatchEmptyOrBroken))
+    );
+
     lastKnownSyncVersion = Math.max(remoteVer, lastKnownSyncVersion || 0);
     saveStateToStorage(true, false);
     renderAll();
-    setCloudStatusBadge(`🟢 Trực tuyến: Đã đồng bộ (${remote.updatedAt || getNowTimestampVN()})`);
+
+    if (didAutoHeal && healReport.recoveredBatches.length > 0) {
+      const healSummary = healReport.recoveredBatches.map(b => `${b.tenDot}: ${b.count} bộ`).join(", ");
+      setCloudStatusBadge(`🟢 Auto-Heal: Đã khôi phục ${healSummary} & đồng bộ Google Sheets`);
+    } else {
+      setCloudStatusBadge(`🟢 Trực tuyến: Đã đồng bộ (${remote.updatedAt || getNowTimestampVN()})`);
+    }
+
     const statusEl = document.getElementById('kpi-batch-status');
     if (statusEl) {
       if (currentBatch.length > 0) {
@@ -3159,9 +3853,18 @@
     }
     isApplyingRemoteState = false;
 
-    if (remoteNeedsCleanMigration || mergeRes.localHadExtra) {
-      lastKnownSyncVersion = Math.max(Date.now(), remoteVer + 2000);
-      saveStateToStorage(false, false, true);
+    // Tự động đẩy ngược dữ liệu đã khôi phục lên Google Sheets & Đám mây (có chốt chống vòng lặp 15 giây)
+    if (remoteNeedsCleanMigration || mergeRes.localHadExtra || healedStillNeedsCloudUpdate) {
+      const healSig = didAutoHeal
+        ? healReport.recoveredBatches.map(b => `${b.docNo}:${b.count}`).join("|")
+        : `sync:${trackingFiles.length}:${historyLogs.length}`;
+      const nowMs = Date.now();
+      if (healSig !== lastAutoHealSyncSig || (nowMs - lastAutoHealSyncTimeMs > 15000)) {
+        lastAutoHealSyncSig = healSig;
+        lastAutoHealSyncTimeMs = nowMs;
+        lastKnownSyncVersion = Math.max(nowMs, remoteVer + 2000);
+        saveStateToStorage(false, false, true);
+      }
     }
     return true;
   }
@@ -3259,20 +3962,31 @@
       return;
     }
 
+    const latestHist = historyLogs.length > 0 ? historyLogs[0] : null;
+    const modalStamp = (latestHist && (latestHist.ngayGioLuu || latestHist.timestamp)) || getNowTimestampVN();
+    const modalBatchId = (latestHist && (latestHist.batchId || latestHist.logId)) || Date.now();
+    const modalTenDot = (latestHist && (latestHist.tenDot || latestHist.batchNameOnly)) || "Đợt 1";
+    const modalDocNo = (latestHist && latestHist.docNoOnly) || "01/BBBG-ĐKCG";
+    const modalFullLabel = (latestHist && latestHist.batchLabel) || `${modalTenDot} (${modalDocNo})`;
+
     modalEditingFiles.push({
       id: Date.now() + Math.floor(Math.random() * 1000),
       code: rawCode,
       fullCode: rawCode,
       ward: wardEl.value || "TDM",
       owner: (ownerEl.value || "").trim() || "Theo HS 1 cửa",
-      type: "Đăng ký biến động (30A)",
+      type: "Đăng ký biến động QSDĐ (8 ngày)",
       diff: "NORM",
       isLanAnhSpecial: false,
       assignee: currentTransferStaff,
       receiveDate: new Date().toISOString().slice(0, 10),
       dueDate: dueEl.value || "2026-11-20",
-      syncedAt: getNowTimestampVN(),
-      batchLabel: historyLogs.length > 0 ? historyLogs[0].batchLabel : "Đợt 1 (01/BBBG-ĐKCG)",
+      syncedAt: modalStamp,
+      ngayGioLuu: modalStamp,
+      batchId: modalBatchId,
+      tenDot: modalTenDot,
+      docNoOnly: modalDocNo,
+      batchLabel: modalFullLabel,
       status: "PROCESSING"
     });
 
@@ -3523,6 +4237,19 @@
             if (topic !== MQTT_CLOUD_TOPIC) return;
             try {
               const rawStr = payload.toString("utf8");
+              // Hỗ trợ tín hiệu Ping-to-Pull siêu nhẹ khi hệ thống có nhiều đợt (50-500+ đợt, >180KB)
+              if (rawStr && rawStr.includes('"pingOnly":1')) {
+                const pingEnv = JSON.parse(rawStr);
+                if (pingEnv && pingEnv.pingOnly === 1) {
+                  hasReceivedInitialCloudRetain = true;
+                  if (pingEnv.c !== CLIENT_INSTANCE_ID && Number(pingEnv.v || 0) > Number(lastKnownSyncVersion || 0)) {
+                    if (IS_RUNNING_IN_GAS || getActiveGoogleScriptUrl()) {
+                      pullStateFromGoogleSheets(false);
+                    }
+                  }
+                  return;
+                }
+              }
               const decoded = decodeCloudEnvelopeString(rawStr);
               if (decoded) {
                 hasReceivedInitialCloudRetain = true;
@@ -4589,7 +5316,8 @@
         const dNo = h.docNoOnly || `${String(historyLogs.length - idx).padStart(2, '0')}/BBBG-ĐKCG`;
         const val = String(dNo);
         const isSelected = (prevVal === val || prevVal === String(h.logId)) ? 'selected' : '';
-        opts.push(`<option value="${val}" ${isSelected}>Bổ sung vào: ${bName} (${dNo})</option>`);
+        const cntLabel = Number(h.totalFiles || 0);
+        opts.push(`<option value="${val}" ${isSelected}>Bổ sung vào: ${bName} (${dNo} — ${cntLabel} bộ)</option>`);
       });
     }
     sel.innerHTML = opts.join('');
@@ -4607,26 +5335,56 @@
       return false;
     }
 
+    // Hủy timer đồng bộ nháp đang chờ để tránh xung đột ghi đè khi bấm Lưu chính thức
+    if (typeof draftSyncTimerId !== "undefined" && draftSyncTimerId) {
+      clearTimeout(draftSyncTimerId);
+      draftSyncTimerId = null;
+    }
+
     // Kiểm tra và tự động chốt sổ kết chuyển nếu bước sang ngày mới
     checkAndApplyDailyRollover();
     localStorage.setItem('cn23_last_work_date', getTodayDateOnlyVN());
 
+    // Đảm bảo trackingFiles sạch hoàn toàn (không lẫn bản nháp DRAFT_NHAP) trước khi đối chiếu lọc trùng
+    if (Array.isArray(trackingFiles)) {
+      trackingFiles = trackingFiles.filter(f => !isDraftFileRecord(f) && !isDeletedDraftRecord(f));
+    }
     normalizeAndRenumberHistoryBatches();
 
     // Chỉ lấy đúng các hồ sơ MỚI PHÁT SINH trong đợt này (chưa từng lưu ở các đợt trước)
     const existingCodesSet = new Set(trackingFiles.map(t => String(t.code || "").trim()));
     const newFilesOnly = [];
+    const unassignedFiles = [];
     const seenInCurrent = new Set();
 
     currentBatch.forEach(f => {
-      if (!f || !f.assignee || !f.code) return;
+      if (!f || !f.code) return;
       const c = String(f.code).trim();
+      if (!c) return;
+      const cleanAssignee = String(f.assignee || "").trim();
+      if (!cleanAssignee) {
+        unassignedFiles.push(f);
+        return;
+      }
       if (existingCodesSet.has(c) || seenInCurrent.has(c)) return;
       seenInCurrent.add(c);
-      newFilesOnly.push(f);
+      newFilesOnly.push({
+        ...f,
+        code: c,
+        fullCode: String(f.fullCode || c).trim(),
+        ward: String(f.ward || "TDM").trim(),
+        owner: String(f.owner || "").trim() || "Theo HS 1 cửa",
+        assignee: cleanAssignee
+      });
     });
 
     if (newFilesOnly.length === 0) {
+      if (unassignedFiles.length > 0) {
+        if (!silent) {
+          alert(`⚠️ Còn ${unassignedFiles.length} hồ sơ ở Bước 2 chưa chọn Người Thụ Lý! Vui lòng bấm "🔄 Tự Động Chia Lại" hoặc chọn người thụ lý trước khi bấm Lưu.`);
+        }
+        return false;
+      }
       currentBatch = [];
       saveDraftBatchLocalOnly();
       renderAll();
@@ -4645,38 +5403,50 @@
     // TRƯỜNG HỢP 1: CHỌN "BỔ SUNG VÀO ĐỢT CŨ" (XỬ LÝ HỒ SƠ CHUYỂN TRỄ)
     if (targetBatchVal !== 'NEW_BATCH' && Array.isArray(historyLogs) && historyLogs.length > 0) {
       const targetIdx = historyLogs.findIndex(
-        h => String(h.docNoOnly) === String(targetBatchVal) || String(h.logId) === String(targetBatchVal)
+        h => String(h.docNoOnly) === String(targetBatchVal) || String(h.logId) === String(targetBatchVal) || String(h.batchId) === String(targetBatchVal)
       );
       if (targetIdx !== -1) {
         const targetHist = historyLogs[targetIdx];
-        const targetBatchId = targetHist.logId || Date.now();
-        const targetBatchName = targetHist.batchNameOnly || `Đợt ${historyLogs.length - targetIdx}`;
+        const targetBatchId = targetHist.batchId || targetHist.logId || Date.now();
+        const targetBatchName = targetHist.tenDot || targetHist.batchNameOnly || `Đợt ${historyLogs.length - targetIdx}`;
         const targetDocNo = targetHist.docNoOnly || `${String(historyLogs.length - targetIdx).padStart(2, '0')}/BBBG-ĐKCG`;
         const targetFullLabel = targetHist.batchLabel || `${targetBatchName} (${targetDocNo})`;
-        const targetStamp = targetHist.timestamp || nowStamp;
+        const targetStamp = targetHist.ngayGioLuu || targetHist.timestamp || nowStamp;
+
+        targetHist.logId = targetBatchId;
+        targetHist.batchId = targetBatchId;
+        targetHist.tenDot = targetBatchName;
+        targetHist.batchNameOnly = targetBatchName;
+        targetHist.docNoOnly = targetDocNo;
+        targetHist.ngayGioLuu = targetStamp;
+        targetHist.timestamp = targetStamp;
+        targetHist.batchLabel = targetFullLabel;
 
         if (!Array.isArray(targetHist.snapshotBatch)) {
           targetHist.snapshotBatch = [];
         }
 
         const appendedRecords = [];
-        newFilesOnly.forEach(f => {
+        newFilesOnly.forEach((f, idx) => {
           const cleanType = cleanProcName(f.rawProc || f.type);
           const record = {
-            id: f.id,
+            id: f.id || (targetBatchId + idx + 1),
             code: f.code,
             fullCode: f.fullCode || f.code,
             ward: f.ward,
             owner: f.owner,
             rawProc: f.rawProc || f.type || cleanType,
             type: cleanType,
-            diff: f.diff,
-            isLanAnhSpecial: f.isLanAnhSpecial,
+            diff: f.diff || "NORM",
+            isLanAnhSpecial: Boolean(f.isLanAnhSpecial),
             assignee: f.assignee,
             receiveDate: f.receiveDate || new Date().toISOString().slice(0, 10),
-            dueDate: f.dueDate,
+            dueDate: f.dueDate || "",
             syncedAt: targetStamp,
+            ngayGioLuu: targetStamp,
             batchId: targetBatchId,
+            tenDot: targetBatchName,
+            docNoOnly: targetDocNo,
             batchLabel: targetFullLabel,
             status: "PROCESSING"
           };
@@ -4686,21 +5456,14 @@
         });
 
         // Gộp nối tiếp vào danh sách của đợt cũ theo đúng từng người thụ lý
-        const summaryParts = [];
-        staff12.forEach(s => {
-          const mineInBatch = targetHist.snapshotBatch.filter(f => f.assignee === s.name);
-          if (mineInBatch.length > 0) {
-            summaryParts.push(`${s.name} (${mineInBatch.map(f => `${f.code} (${f.ward})`).join(', ')})`);
-          }
-        });
-        targetHist.summaryText = summaryParts.join("; ");
+        targetHist.summaryText = buildBatchSummaryTextFromFiles(targetHist.snapshotBatch);
         targetHist.totalFiles = targetHist.snapshotBatch.length;
 
         if (lblEl) lblEl.value = targetBatchName;
         if (docEl) docEl.value = targetDocNo;
 
         window.lastSavedBatchForPrint = JSON.parse(JSON.stringify(targetHist.snapshotBatch));
-        currentBatch = [];
+        currentBatch = unassignedFiles;
         deletedDraftCodesSet.clear();
         selectedPrintSource = `HIST_${targetIdx}`;
         if (saveTargetSel) saveTargetSel.value = 'NEW_BATCH';
@@ -4711,48 +5474,52 @@
         saveStateToStorage(false, false, true);
         renderAll();
 
-        alert(`✅ Đã gộp bổ sung ${appendedRecords.length} hồ sơ vào ${targetBatchName} (${targetDocNo})!`);
+        if (!silent) alert(`✅ Đã gộp bổ sung ${appendedRecords.length} hồ sơ vào ${targetBatchName} (${targetDocNo})!`);
         return true;
       }
     }
 
     // TRƯỜNG HỢP 2: MẶC ĐỊNH (+ TẠO ĐỢT & SỐ BIÊN BẢN MỚI)
-    const nextSeq = historyLogs.length + 1;
+    // Tính số thứ tự đợt kế tiếp an toàn (luôn > số đợt cao nhất hiện có)
+    const maxExistingSeq = historyLogs.reduce((mx, h) => {
+      const sq = Number(h && h.seqNum) || parseInt(String((h && h.docNoOnly) || "0"), 10) || 0;
+      return Math.max(mx, sq);
+    }, 0);
+    const nextSeq = Math.max(historyLogs.length, maxExistingSeq) + 1;
     const padSeq = String(nextSeq).padStart(2, '0');
-    const batchLabel = buildBatchNameWithSession(nextSeq, nowStamp);
+    const tenDot = buildBatchNameWithSession(nextSeq, nowStamp);
     const docNo = `${padSeq}/BBBG-ĐKCG`;
-    const fullBatchLabel = `${batchLabel} (${docNo})`;
+    const fullBatchLabel = `${tenDot} (${docNo})`;
     const newBatchId = Date.now();
+    const ngayGioLuu = nowStamp;
 
     // Cập nhật ngay ô Tên đợt & Số biên bản sang số thứ tự đợt mới
-    if (lblEl) lblEl.value = batchLabel;
+    if (lblEl) lblEl.value = tenDot;
     if (docEl) docEl.value = docNo;
 
-    const perPersonNew = {};
-    const perPersonCodes = {};
     const savedSnapshotForBatch = [];
 
-    newFilesOnly.forEach(f => {
-      perPersonNew[f.assignee] = (perPersonNew[f.assignee] || 0) + 1;
-      if (!perPersonCodes[f.assignee]) perPersonCodes[f.assignee] = [];
-      perPersonCodes[f.assignee].push(`${f.code} (${f.ward})`);
-
+    // Gắn đồng nhất 100% cả batchId, tenDot, ngayGioLuu, docNoOnly, batchLabel, syncedAt lên TỪNG hồ sơ TRƯỚC KHI lưu & đẩy lên Google Sheets
+    newFilesOnly.forEach((f, idx) => {
       const cleanType = cleanProcName(f.rawProc || f.type);
       const record = {
-        id: f.id,
+        id: f.id || (newBatchId + idx + 1),
         code: f.code,
         fullCode: f.fullCode || f.code,
         ward: f.ward,
         owner: f.owner,
         rawProc: f.rawProc || f.type || cleanType,
         type: cleanType,
-        diff: f.diff,
-        isLanAnhSpecial: f.isLanAnhSpecial,
+        diff: f.diff || "NORM",
+        isLanAnhSpecial: Boolean(f.isLanAnhSpecial),
         assignee: f.assignee,
         receiveDate: f.receiveDate || new Date().toISOString().slice(0, 10),
-        dueDate: f.dueDate,
-        syncedAt: nowStamp,
+        dueDate: f.dueDate || "",
+        syncedAt: ngayGioLuu,
+        ngayGioLuu: ngayGioLuu,
         batchId: newBatchId,
+        tenDot: tenDot,
+        docNoOnly: docNo,
         batchLabel: fullBatchLabel,
         status: "PROCESSING"
       };
@@ -4760,40 +5527,48 @@
       savedSnapshotForBatch.push(JSON.parse(JSON.stringify(record)));
     });
 
-    const summaryParts = [];
-    staff12.forEach(s => {
-      if (perPersonCodes[s.name] && perPersonCodes[s.name].length > 0) {
-        summaryParts.push(`${s.name} (${perPersonCodes[s.name].join(', ')})`);
-      }
-    });
-    const summaryText = summaryParts.join("; ");
+    const summaryText = buildBatchSummaryTextFromFiles(savedSnapshotForBatch);
 
-    historyLogs.unshift({
+    const newHistEntry = {
       logId: newBatchId,
+      batchId: newBatchId,
       seqNum: nextSeq,
-      batchNameOnly: batchLabel,
+      tenDot: tenDot,
+      batchNameOnly: tenDot,
       docNoOnly: docNo,
-      timestamp: nowStamp,
+      ngayGioLuu: ngayGioLuu,
+      timestamp: ngayGioLuu,
       batchLabel: fullBatchLabel,
       totalFiles: savedSnapshotForBatch.length,
-      summaryText,
+      summaryText: summaryText,
       snapshotBatch: savedSnapshotForBatch
+    };
+
+    // Chốt kiểm tra đồng nhất 100% trước khi đẩy lên Google Sheets
+    savedSnapshotForBatch.forEach(item => {
+      item.batchId = newHistEntry.batchId;
+      item.tenDot = newHistEntry.tenDot;
+      item.ngayGioLuu = newHistEntry.ngayGioLuu;
+      item.syncedAt = newHistEntry.ngayGioLuu;
+      item.batchLabel = newHistEntry.batchLabel;
     });
 
+    historyLogs.unshift(newHistEntry);
+
     window.lastSavedBatchForPrint = JSON.parse(JSON.stringify(savedSnapshotForBatch));
-    currentBatch = [];
+    currentBatch = unassignedFiles;
     deletedDraftCodesSet.clear();
     selectedPrintSource = "HIST_0";
     if (saveTargetSel) saveTargetSel.value = 'NEW_BATCH';
 
     recalculateStaffStatsFromTracking();
-    document.getElementById('kpi-batch-status').textContent = `Đã lưu ${fullBatchLabel} lúc: ${nowStamp}`;
+    document.getElementById('kpi-batch-status').textContent = `Đã lưu ${fullBatchLabel} lúc: ${ngayGioLuu}`;
 
     saveStateToStorage(false, false, true);
     renderAll();
 
     if (!silent) {
-      alert(`✅ Đã Lưu & Đồng bộ thành công ${batchLabel} (${savedSnapshotForBatch.length} bộ mới — Số biên bản: ${docNo}) lúc ${nowStamp}!`);
+      alert(`✅ Đã Lưu & Đồng bộ thành công ${tenDot} (${savedSnapshotForBatch.length} bộ mới — Số biên bản: ${docNo}) lúc ${ngayGioLuu}!`);
     }
     return true;
   }
@@ -5111,21 +5886,53 @@
     }).join('');
 
     const histBody = document.getElementById('history-log-body');
+    const histCountBadge = document.getElementById('history-total-count-badge');
+    if (histCountBadge) {
+      histCountBadge.textContent = `${historyLogs.length} đợt`;
+    }
     if (historyLogs.length === 0) {
       histBody.innerHTML = `<tr><td colspan="6" class="text-center" style="padding:14px; color:var(--muted);">Chưa có đợt nào được bấm Lưu. Khi bạn bấm <strong>"💾 BẤM LƯU LẠI & ĐỒNG BỘ TIẾP NHẬN MỚI"</strong>, lịch sử sẽ được ghi tại đây.</td></tr>`;
     } else {
-      histBody.innerHTML = historyLogs.map((h, i) => `
-        <tr>
-          <td class="text-center">${i + 1}</td>
-          <td><strong>${h.timestamp}</strong></td>
-          <td><strong>${h.batchLabel}</strong></td>
-          <td class="text-center"><strong>${h.totalFiles} bộ</strong></td>
-          <td style="font-size:0.79rem;">${h.summaryText}</td>
-          <td class="text-center">
-            <button class="btn btn-outline" style="padding:2px 8px; font-size:0.74rem;" onclick="restoreHistoryToPrint(${i})">🖨️ Xem / In lại</button>
-          </td>
-        </tr>
-      `).join('');
+      const searchEl = document.getElementById('history-search-input');
+      const limitEl = document.getElementById('history-limit-select');
+      const kw = searchEl ? String(searchEl.value || "").trim().toLowerCase() : "";
+      const limitRaw = limitEl ? String(limitEl.value || "50") : "50";
+      const maxRows = (limitRaw === "ALL" || kw) ? historyLogs.length : (parseInt(limitRaw, 10) || 50);
+
+      const indexedLogs = historyLogs.map((h, origIdx) => ({ h, origIdx }));
+      const filteredLogs = kw
+        ? indexedLogs.filter(item => {
+            const hay = `${item.h.timestamp || ""} ${item.h.batchLabel || ""} ${item.h.summaryText || ""}`.toLowerCase();
+            return hay.includes(kw);
+          })
+        : indexedLogs;
+
+      const visibleLogs = filteredLogs.slice(0, maxRows);
+      if (visibleLogs.length === 0) {
+        histBody.innerHTML = `<tr><td colspan="6" class="text-center" style="padding:14px; color:var(--muted);">Không tìm thấy đợt nào khớp với từ khóa "<strong>${kw}</strong>".</td></tr>`;
+      } else {
+        const rowsHtml = visibleLogs.map((item, idx) => {
+          const h = item.h;
+          const origIdx = item.origIdx;
+          return `
+            <tr>
+              <td class="text-center">${idx + 1}</td>
+              <td><strong>${h.timestamp}</strong></td>
+              <td><strong>${h.batchLabel}</strong></td>
+              <td class="text-center"><strong>${h.totalFiles} bộ</strong></td>
+              <td style="font-size:0.79rem;">${h.summaryText}</td>
+              <td class="text-center">
+                <button class="btn btn-outline" style="padding:2px 8px; font-size:0.74rem;" onclick="restoreHistoryToPrint(${origIdx})">🖨️ Xem / In lại</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+        const hiddenCount = filteredLogs.length - visibleLogs.length;
+        const moreRow = hiddenCount > 0
+          ? `<tr><td colspan="6" class="text-center" style="padding:10px; background:#f8fafc; color:#475569; font-size:0.82rem;">Đang hiển thị <strong>${visibleLogs.length}/${filteredLogs.length}</strong> đợt gần nhất (còn ${hiddenCount} đợt cũ hơn). <button class="btn btn-outline" style="margin-left:8px; padding:3px 10px; font-size:0.76rem;" onclick="document.getElementById('history-limit-select').value='ALL'; renderBalanceAndHistoryTab();">📋 Xem tất cả ${filteredLogs.length} đợt</button></td></tr>`
+          : '';
+        histBody.innerHTML = rowsHtml + moreRow;
+      }
     }
   }
 
@@ -6374,7 +7181,7 @@
     }
   } catch (e) {}
   syncAlgoInputsFromSettings();
-  recalculateStaffStatsFromTracking();
+  const startupHealReport = recalculateStaffStatsFromTracking();
   sanitizeAndFixAllFileDates();
   try {
     localStorage.setItem('cn23_v4_staff12', JSON.stringify(staff12));
@@ -6385,6 +7192,20 @@
   populateReportStaffFilterDropdowns();
   updateReportFilterControl('mode', reportExportConfig.mode);
   startRealtimeCloudSyncEngine();
+  // Nếu quá trình Auto-Heal ngay lúc mở trang đã khôi phục thành công đợt bị 0 bộ (như Đợt 31, Đợt 32) -> tự động đẩy ngược lên Google Sheets
+  const effectiveStartupHealReport = (typeof initialBootHealReport !== "undefined" && initialBootHealReport && initialBootHealReport.didHeal)
+    ? initialBootHealReport
+    : startupHealReport;
+  if (effectiveStartupHealReport && effectiveStartupHealReport.didHeal) {
+    setTimeout(() => {
+      lastAutoHealSyncTimeMs = Date.now();
+      lastAutoHealSyncSig = effectiveStartupHealReport.recoveredBatches.map(b => `${b.docNo}:${b.count}`).join("|");
+      lastKnownSyncVersion = Math.max(Date.now(), Number(lastKnownSyncVersion || 0) + 2000);
+      localStorage.setItem('cn23_v4_sync_ver', String(lastKnownSyncVersion));
+      pushStateToCloud(false, true);
+      pushStateToGoogleSheets(false, false, true);
+    }, 1200);
+  }
   if (localStorage.getItem('cn23_cleaned_batches_v9') !== '1') {
     localStorage.setItem('cn23_cleaned_batches_v9', '1');
     setTimeout(() => {
