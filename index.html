@@ -2889,7 +2889,9 @@
       setCloudStatusBadge(`⏳ Đang đẩy ${compactLogs.length} đợt (${officialFiles.length} bộ, ~${Math.round(totalChars / 1024)}KB -> ${estimatedChunks} đoạn A1..A${estimatedChunks})...`);
 
       let serverResult = null;
-      const USE_CHUNKED_HTTP_UPLOAD = (!IS_RUNNING_IN_GAS && totalChars > 320000);
+      // Google Apps Script doPost nhận thoải mái tới 50MB trong 1 lần gửi nguyên khối (806+ bộ chỉ ~450KB -> 1 lần gửi hoàn tất trong 2 giây, KHÔNG bao giờ bị auto-sync máy khác xen ngang làm đứt đoạn A1..A12!)
+      // Chỉ chia nhiều lượt HTTP nếu tương lai cơ sở dữ liệu vượt 4.5MB (~10.000+ bộ)
+      const USE_CHUNKED_HTTP_UPLOAD = (!IS_RUNNING_IN_GAS && totalChars > 4500000);
 
       if (IS_RUNNING_IN_GAS) {
         serverResult = await new Promise((resolve, reject) => {

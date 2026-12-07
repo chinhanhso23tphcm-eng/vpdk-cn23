@@ -674,7 +674,7 @@ function writeForcePushMasterState(ss, payload) {
 }
 
 /**
- * Hỗ trợ đẩy từng đoạn 40.000 ký tự khi cơ sở dữ liệu tương lai vượt nhiều trăm KB / hàng chục nghìn đợt
+ * Hỗ trợ đẩy từng đoạn 40.000 ký tự (ghi cô lập vào cột C tạm thời để auto-sync máy khác KHÔNG BAO GIỜ xen ngang cột A)
  */
 function handleForcePushMasterChunk(ss, payload) {
   let shMaster = ss.getSheetByName(SHEET_MASTER_CHUNKS);
@@ -683,19 +683,30 @@ function handleForcePushMasterChunk(ss, payload) {
   const chunkIndex = Number(payload.chunkIndex || 0);
   const totalChunks = Number(payload.totalChunks || 1);
   const chunkText = String(payload.chunkData || "");
+  const STAGING_COL = 3; // Cột C: khu vực ghép tạm cô lập hoàn toàn khỏi cột A
 
   if (chunkIndex === 0 && shMaster.getLastRow() > 0) {
-    shMaster.getRange(1, 1, shMaster.getLastRow(), 1).clearContent();
+    shMaster.getRange(1, STAGING_COL, Math.max(shMaster.getLastRow(), totalChunks), 1).clearContent();
   }
-  const cell = shMaster.getRange(chunkIndex + 1, 1);
+  const cell = shMaster.getRange(chunkIndex + 1, STAGING_COL);
   cell.setNumberFormat("@");
   cell.setValue("CHUNK:" + chunkText);
+  SpreadsheetApp.flush();
 
   if (chunkIndex >= totalChunks - 1) {
-    const parsed = readMasterChunkedJson(ss);
-    if (!parsed) {
-      return { ok: false, error: "Không ghép được JSON từ các đoạn A1..A" + totalChunks };
+    const vals = shMaster.getRange(1, STAGING_COL, totalChunks, 1).getValues();
+    const parts = [];
+    for (let i = 0; i < vals.length; i++) {
+      const c = String(vals[i][0] || "");
+      parts.push(c.indexOf("CHUNK:") === 0 ? c.slice(6) : c);
     }
+    let parsed = null;
+    try {
+      parsed = JSON.parse(parts.join(""));
+    } catch (e) {
+      return { ok: false, error: "Lỗi ghép JSON từ " + totalChunks + " đoạn: " + String(e.message || e) };
+    }
+    shMaster.getRange(1, STAGING_COL, Math.max(shMaster.getLastRow(), totalChunks), 1).clearContent();
     return writeForcePushMasterState(ss, parsed);
   }
   return { ok: true, chunkIndex: chunkIndex, totalChunks: totalChunks };
