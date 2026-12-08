@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hs-cn23-pwa-supabase-2026-12-08-v1';
+const CACHE_NAME = 'hs-cn23-pwa-supabase-2026-12-08-v2';
 const STATIC_ASSETS = [
   './',
   './index.html',

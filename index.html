@@ -1561,7 +1561,7 @@
   // =========================================================================
   // ★ PHIÊN BẢN HỆ THỐNG & NHẬN DIỆN MÔI TRƯỜNG GOOGLE APPS SCRIPT ★
   // =========================================================================
-  const APP_VERSION = "2026.12.08.supabase.v1";
+  const APP_VERSION = "2026.12.08.supabase.v2";
   const MASTER_CHUNK_SIZE_CHARS = 40000;
   const IS_RUNNING_IN_GAS = (typeof google !== 'undefined' && Boolean(google && google.script && google.script.run));
 
@@ -2179,7 +2179,11 @@
         role: isAdminAcc ? "Admin" : "User",
         title: matched.title
       }, rememberMe);
-      pullStateFromGoogleSheets(false);
+      if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+        pullStateFromSupabase(false);
+      } else {
+        pullStateFromGoogleSheets(false);
+      }
       return true;
     }
 
@@ -3748,6 +3752,9 @@
   }
 
   async function pullStateFromGoogleSheets(isManual = false) {
+    if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+      return pullStateFromSupabase(isManual);
+    }
     if (!isManual && (isUserActivelyEditingInput() || isPushingToGoogleSheets || (Date.now() - lastLocalSaveTimeMs < 3200))) {
       return false;
     }
@@ -9259,6 +9266,12 @@
   // Khởi động đồng bộ ngay lập tức (KHÔNG tự ép ghi đè Master Truth lúc mới mở để máy lệch 32 đợt không bao giờ ghi đè máy chính 37 đợt;
   // máy chính chủ động bấm nút "☁️ Đẩy Bản Đầy Đủ Lên Đám Mây", còn các máy khác tự xóa localStorage lệch cũ & tải Bản Chuẩn APP_VERSION về!)
   if (localStorage.getItem('cn23_app_version') !== APP_VERSION) {
+    try {
+      localStorage.removeItem('cn23_v4_tracking');
+      localStorage.removeItem('cn23_v4_history');
+      localStorage.removeItem('cn23_v4_archive_tracking');
+      localStorage.removeItem('cn23_v4_archive_history');
+    } catch (e) {}
     setCloudStatusBadge(`🔵 Đang tải dữ liệu gốc chuẩn từ Database Supabase...`);
   }
   startRealtimeCloudSyncEngine();
