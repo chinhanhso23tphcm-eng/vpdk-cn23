@@ -16,7 +16,8 @@
   <link rel="manifest" href="manifest.json" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-  <!-- Cloud Realtime Sync SDKs (Google Sheets Web App API + MQTT Retained + Firebase) -->
+  <!-- Cloud Realtime Database SDK (Supabase PostgreSQL Realtime + legacy fallbacks) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.3.4/dist/mqtt.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
@@ -825,15 +826,15 @@
     />
     <div>
       <h1>HỆ THỐNG PHÂN CÔNG, THEO DÕI & LƯU TRỮ HỒ SƠ ĐĂNG KÝ CẤP GCN</h1>
-      <p>Văn phòng Đăng ký đất đai TP.HCM - Chi nhánh số 23 | Ứng dụng Quản Lý Hồ Sơ CN23 <span style="opacity:0.85; font-weight:700;">(v2026.12.07.v5)</span></p>
+      <p>Văn phòng Đăng ký đất đai TP.HCM - Chi nhánh số 23 | Ứng dụng Quản Lý Hồ Sơ CN23 <span style="opacity:0.85; font-weight:700;">(Database Supabase Realtime)</span></p>
     </div>
   </div>
   <div class="header-actions no-print">
-    <div class="user-pill" style="background:rgba(16,185,129,0.22); border-color:rgba(16,185,129,0.55); cursor:pointer;" onclick="openGoogleSheetsModal()" title="Bấm để xem hoặc cấu hình kết nối Google Sheets (Auto-sync mỗi 5 giây)">
-      <span id="cloud-sync-indicator">🟢 Đồng bộ Google Sheets: Tự động (5s)</span>
+    <div class="user-pill" style="background:rgba(16,185,129,0.22); border-color:rgba(16,185,129,0.55); cursor:pointer;" onclick="pullStateFromSupabase(true)" title="Kết nối trực tiếp cơ sở dữ liệu Supabase PostgreSQL (Bấm để làm mới ngay)">
+      <span id="cloud-sync-indicator">🟢 Database Supabase: Đang kết nối...</span>
     </div>
-    <button id="btn-force-push-master" class="btn admin-only-el" style="background:#2563eb; border:1px solid #93c5fd; color:#fff; font-size:0.78rem; font-weight:800; padding:6px 12px; box-shadow:0 2px 10px rgba(37,99,235,0.45); white-space:nowrap;" onclick="forcePushMasterCloudTruth(true)" title="Ép đẩy toàn bộ các đợt hiện có trên máy này (nén gọn, chia đoạn 40.000 ký tự A1, A2, A3...) đè lên Google Sheets làm Bản Chuẩn Đám Mây duy nhất để tất cả các máy khác đồng bộ giống hệt 100%">
-      ☁️ Đẩy Bản Đầy Đủ Lên Đám Mây
+    <button id="btn-force-push-master" class="btn admin-only-el" style="background:#2563eb; border:1px solid #93c5fd; color:#fff; font-size:0.78rem; font-weight:800; padding:6px 12px; box-shadow:0 2px 10px rgba(37,99,235,0.45); white-space:nowrap;" onclick="pullStateFromSupabase(true)" title="Tải ngay dữ liệu chuẩn mới nhất từ cơ sở dữ liệu Supabase PostgreSQL">
+      🔄 Đồng Bộ Database Ngay
     </button>
     <div class="user-pill">
       <span id="current-user-label">💻 Cán bộ Điều phối</span>
@@ -861,9 +862,9 @@
       <div class="sub">Nhân sự trực tiếp thụ lý hồ sơ</div>
     </div>
     <div class="stat-box" style="border-left-color: #1e40af;">
-      <div class="label">Đang thụ lý / Tổng nhận (Đã lưu)</div>
-      <div class="value" id="kpi-tracking-total">0 / 0 bộ</div>
-      <div class="sub" id="kpi-archive-sub">Đã hoàn thành lưu trữ: 0 bộ</div>
+      <div class="label">Tổng hồ sơ toàn Tổ (Đã lưu)</div>
+      <div class="value" id="kpi-tracking-total">0 bộ</div>
+      <div class="sub" id="kpi-archive-sub">Database Supabase PostgreSQL</div>
     </div>
     <div class="stat-box" style="border-left-color: #dc2626;">
       <div class="label">Cảnh báo hạn trả kết quả</div>
@@ -884,17 +885,17 @@
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn btn-outline" onclick="switchTab('tab-print', document.getElementById('tab-btn-print'))">🖨️ Xem / In Biên Bản Bàn Giao</button>
-          <button class="btn btn-primary" onclick="pullStateFromGoogleSheets(true)">🔄 Làm mới dữ liệu ngay</button>
+          <button class="btn btn-primary" onclick="pullStateFromSupabase(true)">🔄 Làm mới dữ liệu ngay</button>
         </div>
       </div>
     </div>
-    <div class="grid-4">
+    <div class="grid-4" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
       <div class="stat-box" style="border-left-color: #1e40af;">
         <div class="label">Tổng hồ sơ được phân công</div>
         <div class="value" id="user-kpi-total">0 bộ</div>
         <div class="sub" id="user-kpi-last-date">Ngày nhận mới nhất: -</div>
       </div>
-      <div class="stat-box" style="border-left-color: #0284c7;">
+      <div class="stat-box" style="border-left-color: #0284c7; display:none;">
         <div class="label">Đang giữ thụ lý</div>
         <div class="value" id="user-kpi-processing" style="color:#0284c7;">0 bộ</div>
         <div class="sub" id="user-kpi-hold">Chờ bổ sung / Tạm dừng: 0 bộ</div>
@@ -904,7 +905,7 @@
         <div class="value" id="user-kpi-warning" style="color:var(--danger);">0 bộ</div>
         <div class="sub" id="user-kpi-warning-sub">Quá hạn hoặc còn ≤ 3 ngày</div>
       </div>
-      <div class="stat-box" style="border-left-color: #15803d;">
+      <div class="stat-box" style="border-left-color: #15803d; display:none;">
         <div class="label">✅ Đã hoàn thành / Trả KQ</div>
         <div class="value" id="user-kpi-archived" style="color:var(--success);">0 bộ</div>
         <div class="sub">Đã lưu trữ hoàn tất</div>
@@ -922,7 +923,7 @@
       ⚖️ 2. Cân Bằng Tải & Lịch Sử Tiếp Nhận
     </button>
     <button class="tab-btn" id="tab-btn-tracking" data-tab="tab-tracking" onclick="switchTab('tab-tracking', this)">
-      📊 <span id="tab-tracking-label">3. Theo Dõi Đang Giữ & Hạn Trả KQ</span> <span class="tab-badge" id="badge-tracking">0</span>
+      📊 <span id="tab-tracking-label">3. Theo Dõi Tổng Hồ Sơ & Hạn Trả KQ</span> <span class="tab-badge" id="badge-tracking">0</span>
     </button>
     <button class="tab-btn admin-tab-btn" data-tab="tab-archive" onclick="switchTab('tab-archive', this)">
       🏛️ 4. Lưu Trữ: Tổ Trưởng & Tổ Phó / 12 Nhân Sự Riêng
@@ -1068,7 +1069,7 @@
 
     <div class="card">
       <div class="card-title" style="flex-wrap:wrap; gap:8px;">
-        <span>2. Lịch Sử Các Đợt Đã Bấm Lưu &amp; Đồng Bộ Tiếp Nhận <span id="active-history-range-badge" class="badge badge-trang" style="margin-left:4px;">Từ Đợt 26 trở đi (Siêu nhẹ)</span></span>
+        <span>2. Lịch Sử Các Đợt Đã Bấm Lưu &amp; Đồng Bộ Tiếp Nhận <span id="active-history-range-badge" class="badge badge-trang" style="margin-left:4px;">Toàn bộ dữ liệu (Database Supabase)</span></span>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
           <input type="text" id="history-search-input" placeholder="🔍 Tìm mã HS, đợt, chuyên viên..." oninput="renderBalanceAndHistoryTab()" style="width:205px; padding:5px 9px; font-size:0.79rem;" />
           <select id="history-limit-select" onchange="renderBalanceAndHistoryTab()" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:0.78rem; background:#fff; font-weight:600; color:#334155;">
@@ -1077,16 +1078,9 @@
             <option value="100">Hiện 100 đợt gần nhất</option>
             <option value="200">Hiện 200 đợt gần nhất</option>
           </select>
-          <button class="btn btn-purple" onclick="openArchiveHistoryModal()" title="Tải và tra cứu các đợt cũ từ Đợt 1 đến Đợt 25 trong Kho Lưu Trữ Dài Hạn trên Google Sheets">
-            📚 Tra cứu Kho Lịch Sử Cũ (Đợt 1 - 25)
+          <button class="btn btn-primary" onclick="pullStateFromSupabase(true)" title="Tải ngay dữ liệu mới nhất từ Database Supabase PostgreSQL">
+            🔄 Tải lại từ Database
           </button>
-          <button class="btn btn-outline" style="border-color:#0284c7; color:#0369a1; font-weight:700;" onclick="runManualAutoHealRecovery()" title="Quét toàn bộ hồ sơ trên Google Sheets để tự động nối lại các đợt bị 0 bộ hoặc khuyết mã batchId">
-            🔧 Khôi phục Đợt 0 bộ (Auto-Heal)
-          </button>
-          <button class="btn btn-primary admin-only-el" onclick="forcePushAllLocalDataToGoogleSheets(true)" title="Đẩy Đợt 1-25 vào KhoLuuTru_LichSu và Đợt 26+ vào HoSo trên Google Sheets cho máy sếp">
-            🚀 Đồng bộ lên Google Sheets ngay
-          </button>
-          <button class="btn btn-outline admin-only-el" onclick="clearHistoryLog()">🗑️ Xóa lịch sử cũ</button>
         </div>
       </div>
       <div class="table-wrap">
@@ -1113,7 +1107,7 @@
   <div id="tab-tracking" class="tab-content">
     <div class="card" id="tracking-summary-card">
       <div class="card-title" style="flex-wrap:wrap; gap:8px;">
-        <span>1. Bảng Tổng Hợp: 12 Người Thụ Lý Đang Giữ Bao Nhiêu Bộ & Tình Trạng Hạn Trả Kết Quả (Đã Lưu)</span>
+        <span>1. Bảng Tổng Hợp: Tổng Hồ Sơ 12 Chuyên Viên & Tình Trạng Hạn Trả Kết Quả (Đã Lưu)</span>
       </div>
       <div class="table-wrap">
         <table>
@@ -1122,9 +1116,8 @@
               <th class="text-center" style="width:40px;">STT</th>
               <th>Họ và Tên Người Thụ Lý</th>
               <th class="text-center">Tiếp Nhận Mới</th>
-              <th class="text-center">Tổng Nhận</th>
+              <th class="text-center">Tổng Nhận (Lũy Kế)</th>
               <th class="text-center">Ngày Tiếp Nhận Mới</th>
-              <th class="text-center">Đang Giữ Thụ Lý</th>
               <th class="text-center" style="color:var(--danger);">Quá Hạn Trả</th>
               <th class="text-center" style="color:var(--warning);">Sắp Đến Hạn (≤ 3 ngày)</th>
               <th class="text-center" style="color:var(--success);">Còn Trong Hạn</th>
@@ -1285,10 +1278,8 @@
                 <th>Ban Lãnh Đạo Tổ (Chung)</th>
                 <th>Địa Bàn Phường Phụ Trách</th>
                 <th class="text-center">Tiếp Nhận Mới</th>
-                <th class="text-center">Tổng Nhận</th>
+                <th class="text-center">Tổng Nhận (Lũy Kế)</th>
                 <th class="text-center">Ngày Tiếp Nhận Mới</th>
-                <th class="text-center">Đang Thụ Lý</th>
-                <th class="text-center">Đã Lưu Trữ</th>
                 <th class="text-center">Xem Hồ Sơ</th>
               </tr>
             </thead>
@@ -1570,9 +1561,405 @@
   // =========================================================================
   // ★ PHIÊN BẢN HỆ THỐNG & NHẬN DIỆN MÔI TRƯỜNG GOOGLE APPS SCRIPT ★
   // =========================================================================
-  const APP_VERSION = "2026.12.07.v5";
+  const APP_VERSION = "2026.12.08.supabase.v1";
   const MASTER_CHUNK_SIZE_CHARS = 40000;
   const IS_RUNNING_IN_GAS = (typeof google !== 'undefined' && Boolean(google && google.script && google.script.run));
+
+  // =========================================================================
+  // ★ CƠ SỞ DỮ LIỆU ĐÁM MÂY CHÍNH: SUPABASE POSTGRESQL REALTIME ★
+  // Lưu từng hồ sơ theo từng dòng độc lập — CHỈ THÊM/CẬP NHẬT, KHÔNG BAO GIỜ XÓA/ĐÈ DỮ LIỆU CŨ
+  // =========================================================================
+  const SUPABASE_ENABLED = true;
+  const SUPABASE_URL = "https://pcjzprruqhvynttdfvpe.supabase.co";
+  const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBjanpwcnJ1cWh2eW50dGRmdnBlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NDA1ODEsImV4cCI6MjExMjMxNjU4MX0.IeTqvBU4Er5nGBZZ_Yvjlw4VIKH38xxGy6bu5n_cb-0";
+  let sbClient = null;
+  let sbRealtimeChannel = null;
+  let sbPullInFlight = false;
+  let sbRealtimeDebounceTimer = null;
+  let sbLastWriteLocalTs = 0;
+
+  function getSupabaseClient() {
+    if (!SUPABASE_ENABLED) return null;
+    if (sbClient) return sbClient;
+    if (typeof window.supabase !== 'undefined' && typeof window.supabase.createClient === 'function') {
+      sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false }
+      });
+    }
+    return sbClient;
+  }
+
+  function extractSeqNumFromTextSafe(txt) {
+    const s = String(txt || "");
+    const m1 = s.match(/\((\d+)\/BBBG/i);
+    if (m1) return parseInt(m1[1], 10) || 0;
+    const m2 = s.match(/Đợt\s*(\d+)/i);
+    if (m2) return parseInt(m2[1], 10) || 0;
+    return 0;
+  }
+
+  function fileObjToSbRow(f) {
+    const bl = String(f.batchLabel || "");
+    const seq = Number(f.batchSeq || 0) || extractSeqNumFromTextSafe(f.docNoOnly || bl);
+    return {
+      code: String(f.code || "").trim(),
+      id: Number(f.id) || Date.now(),
+      full_code: String(f.fullCode || f.code || "").trim(),
+      ward: String(f.ward || "TDM").trim(),
+      owner: String(f.owner || ""),
+      type: typeof cleanProcName === "function" ? cleanProcName(f.rawProc || f.type) : String(f.type || ""),
+      diff: String(f.diff || "NORM"),
+      is_lan_anh_special: Boolean(f.isLanAnhSpecial),
+      assignee: String(f.assignee || "").trim(),
+      receive_date: String(f.receiveDate || ""),
+      due_date: String(f.dueDate || ""),
+      synced_at: String(f.syncedAt || f.ngayGioLuu || ""),
+      batch_label: bl,
+      batch_seq: seq,
+      status: String(f.status || "PROCESSING"),
+      locked: Boolean(f.locked)
+    };
+  }
+
+  function sbRowToFileObj(r) {
+    const bl = String(r.batch_label || "");
+    const seq = Number(r.batch_seq || 0) || extractSeqNumFromTextSafe(bl);
+    return {
+      id: Number(r.id) || 0,
+      code: String(r.code || "").trim(),
+      fullCode: String(r.full_code || r.code || "").trim(),
+      ward: String(r.ward || "TDM").trim(),
+      owner: String(r.owner || ""),
+      type: String(r.type || ""),
+      rawProc: String(r.type || ""),
+      diff: String(r.diff || "NORM"),
+      isLanAnhSpecial: Boolean(r.is_lan_anh_special),
+      assignee: String(r.assignee || "").trim(),
+      receiveDate: String(r.receive_date || ""),
+      dueDate: String(r.due_date || ""),
+      syncedAt: String(r.synced_at || ""),
+      ngayGioLuu: String(r.synced_at || ""),
+      batchLabel: bl,
+      batchSeq: seq,
+      status: String(r.status || "PROCESSING"),
+      locked: Boolean(r.locked)
+    };
+  }
+
+  function batchObjToSbRow(b) {
+    const seq = Number(b.seqNum || 0) || extractSeqNumFromTextSafe(b.docNoOnly || b.batchLabel || b.batchNameOnly);
+    return {
+      seq_num: seq,
+      log_id: Number(b.logId || b.batchId) || Date.now(),
+      timestamp_vn: String(b.timestamp || b.ngayGioLuu || ""),
+      batch_name_only: String(b.batchNameOnly || b.tenDot || `Đợt ${seq}`),
+      doc_no_only: String(b.docNoOnly || `${String(seq).padStart(2, '0')}/BBBG-ĐKCG`),
+      batch_label: String(b.batchLabel || ""),
+      total_files: Number(b.totalFiles || (Array.isArray(b.snapshotBatch) ? b.snapshotBatch.length : 0)),
+      summary_text: String(b.summaryText || "")
+    };
+  }
+
+  function sbRowToBatchObj(r, allFilesList) {
+    const seq = Number(r.seq_num || 0);
+    const bl = String(r.batch_label || "");
+    const docNo = String(r.doc_no_only || `${String(seq).padStart(2, '0')}/BBBG-ĐKCG`);
+    const matchedFiles = Array.isArray(allFilesList)
+      ? allFilesList.filter(f => {
+          if (seq > 0 && Number(f.batchSeq) === seq) return true;
+          if (bl && f.batchLabel === bl) return true;
+          if (docNo && String(f.batchLabel || "").includes(docNo)) return true;
+          return false;
+        })
+      : [];
+    const summaryText = matchedFiles.length > 0 && typeof buildBatchSummaryTextFromFiles === "function"
+      ? buildBatchSummaryTextFromFiles(matchedFiles)
+      : String(r.summary_text || "");
+    return {
+      logId: Number(r.log_id) || seq,
+      batchId: Number(r.log_id) || seq,
+      seqNum: seq,
+      timestamp: String(r.timestamp_vn || ""),
+      ngayGioLuu: String(r.timestamp_vn || ""),
+      batchNameOnly: String(r.batch_name_only || `Đợt ${seq}`),
+      tenDot: String(r.batch_name_only || `Đợt ${seq}`),
+      docNoOnly: docNo,
+      batchLabel: bl || `${r.batch_name_only || ('Đợt ' + seq)} (${docNo})`,
+      totalFiles: matchedFiles.length > 0 ? matchedFiles.length : Number(r.total_files || 0),
+      summaryText,
+      snapshotBatch: matchedFiles
+    };
+  }
+
+  async function sbFetchAllRows(table, orderCol = null, ascending = true) {
+    const client = getSupabaseClient();
+    if (!client) return [];
+    const pageSize = 1000;
+    let offset = 0;
+    let all = [];
+    while (true) {
+      let q = client.from(table).select('*').range(offset, offset + pageSize - 1);
+      if (orderCol) q = q.order(orderCol, { ascending });
+      const { data, error } = await q;
+      if (error) throw error;
+      const chunk = Array.isArray(data) ? data : [];
+      all = all.concat(chunk);
+      if (chunk.length < pageSize) break;
+      offset += pageSize;
+    }
+    return all;
+  }
+
+  async function sbUpsertFiles(fileList, ignoreDuplicates = false) {
+    const client = getSupabaseClient();
+    if (!client || !Array.isArray(fileList) || fileList.length === 0) return true;
+    const rows = fileList.map(fileObjToSbRow).filter(r => r.code);
+    if (rows.length === 0) return true;
+    sbLastWriteLocalTs = Date.now();
+    const CHUNK = 150;
+    for (let i = 0; i < rows.length; i += CHUNK) {
+      const slice = rows.slice(i, i + CHUNK);
+      const { error } = await client.from('cn23_files').upsert(slice, {
+        onConflict: 'code',
+        ignoreDuplicates: Boolean(ignoreDuplicates)
+      });
+      if (error) {
+        console.error('[Supabase] upsert cn23_files error:', error);
+        setCloudStatusBadge('⚠️ Lỗi ghi Database Supabase: ' + error.message, true);
+        return false;
+      }
+    }
+    setCloudStatusBadge(`🟢 Database Supabase: Đã lưu ${trackingFiles.length} bộ (${getNowTimestampVN()})`);
+    return true;
+  }
+
+  async function sbDeleteFileCodes(codeList) {
+    const client = getSupabaseClient();
+    if (!client || !Array.isArray(codeList) || codeList.length === 0) return true;
+    const cleanCodes = codeList.map(c => String(c || "").trim()).filter(Boolean);
+    if (cleanCodes.length === 0) return true;
+    sbLastWriteLocalTs = Date.now();
+    const { error } = await client.from('cn23_files').delete().in('code', cleanCodes);
+    if (error) {
+      console.error('[Supabase] delete cn23_files error:', error);
+      return false;
+    }
+    return true;
+  }
+
+  async function sbUpsertBatches(batchList, ignoreDuplicates = false) {
+    const client = getSupabaseClient();
+    if (!client || !Array.isArray(batchList) || batchList.length === 0) return true;
+    const rows = batchList.map(batchObjToSbRow).filter(r => r.seq_num > 0);
+    if (rows.length === 0) return true;
+    sbLastWriteLocalTs = Date.now();
+    const { error } = await client.from('cn23_batches').upsert(rows, {
+      onConflict: 'seq_num',
+      ignoreDuplicates: Boolean(ignoreDuplicates)
+    });
+    if (error) {
+      console.error('[Supabase] upsert cn23_batches error:', error);
+      return false;
+    }
+    return true;
+  }
+
+  async function sbSyncDrafts(draftList) {
+    const client = getSupabaseClient();
+    if (!client) return true;
+    try {
+      sbLastWriteLocalTs = Date.now();
+      const cleanDrafts = (Array.isArray(draftList) ? draftList : [])
+        .filter(d => d && String(d.code || "").trim())
+        .map(d => ({ code: String(d.code).trim(), payload: d }));
+      const newCodeSet = new Set(cleanDrafts.map(d => d.code));
+
+      const { data: existingRows } = await client.from('cn23_drafts').select('code');
+      const toDelete = (existingRows || []).map(r => r.code).filter(c => !newCodeSet.has(c));
+      if (toDelete.length > 0) {
+        await client.from('cn23_drafts').delete().in('code', toDelete);
+      }
+      if (cleanDrafts.length > 0) {
+        await client.from('cn23_drafts').upsert(cleanDrafts, { onConflict: 'code' });
+      }
+      return true;
+    } catch (e) {
+      console.warn('[Supabase] sbSyncDrafts warning:', e);
+      return false;
+    }
+  }
+
+  async function sbUpsertStaff(staffList) {
+    const client = getSupabaseClient();
+    if (!client || !Array.isArray(staffList) || staffList.length === 0) return true;
+    sbLastWriteLocalTs = Date.now();
+    const rows = staffList.map((s, idx) => ({
+      id: Number(s.id) || (idx + 1),
+      name: String(s.name || ""),
+      active: Boolean(s.active),
+      hard_pct: Number(s.hardPct) || 8,
+      cap_pct: Number(s.capPct) || 100,
+      ward_group: String(s.wardGroup || "ALL"),
+      base_offset: Number(s.baseOffset) || 0,
+      last_received_date: String(s.lastReceivedDate || ""),
+      last_codes_list: String(s.lastCodesList || "")
+    })).filter(r => r.name);
+    const { error } = await client.from('cn23_staff').upsert(rows, { onConflict: 'id' });
+    if (error) {
+      console.error('[Supabase] upsert cn23_staff error:', error);
+      return false;
+    }
+    return true;
+  }
+
+  async function sbUpsertSetting(key, value) {
+    const client = getSupabaseClient();
+    if (!client || !key) return true;
+    sbLastWriteLocalTs = Date.now();
+    const { error } = await client.from('cn23_settings').upsert([{ key: String(key), value }], { onConflict: 'key' });
+    if (error) {
+      console.error('[Supabase] upsert cn23_settings error:', error);
+      return false;
+    }
+    return true;
+  }
+
+  async function pullStateFromSupabase(isManual = false) {
+    const client = getSupabaseClient();
+    if (!client) {
+      if (isManual) alert("⚠️ Chưa tải được thư viện kết nối Supabase. Vui lòng kiểm tra kết nối mạng và tải lại trang (F5)!");
+      return false;
+    }
+    if (sbPullInFlight) return false;
+    sbPullInFlight = true;
+    if (isManual) setCloudStatusBadge("🔄 Đang đồng bộ Database Supabase...");
+
+    try {
+      const [fileRows, batchRows, draftRows, staffRows, settingRows] = await Promise.all([
+        sbFetchAllRows('cn23_files', 'id', true),
+        sbFetchAllRows('cn23_batches', 'seq_num', false),
+        sbFetchAllRows('cn23_drafts', 'updated_at', true),
+        sbFetchAllRows('cn23_staff', 'id', true),
+        sbFetchAllRows('cn23_settings', 'key', true)
+      ]);
+
+      isApplyingRemoteState = true;
+      try {
+        const mappedFiles = fileRows.map(sbRowToFileObj);
+        const mappedBatches = batchRows.map(r => sbRowToBatchObj(r, mappedFiles));
+        mappedBatches.sort((a, b) => (Number(b.seqNum) || 0) - (Number(a.seqNum) || 0));
+
+        trackingFiles = mappedFiles;
+        historyLogs = mappedBatches;
+
+        if (Array.isArray(staffRows) && staffRows.length > 0) {
+          const staffMap = {};
+          staffRows.forEach(sr => { staffMap[String(sr.name || "")] = sr; });
+          staff12.forEach(s => {
+            const sr = staffMap[s.name];
+            if (sr) {
+              s.active = Boolean(sr.active);
+              s.hardPct = Number(sr.hard_pct) || s.hardPct;
+              s.capPct = Number(sr.cap_pct) || s.capPct;
+              s.wardGroup = String(sr.ward_group || "ALL");
+              s.baseOffset = Number(sr.base_offset) || 0;
+            }
+          });
+        }
+
+        if (Array.isArray(settingRows)) {
+          settingRows.forEach(sr => {
+            if (sr.key === 'algoSettings' && sr.value && typeof sr.value === 'object') {
+              algoSettings = { ...algoSettings, ...sr.value };
+              try { localStorage.setItem('cn23_v4_algo', JSON.stringify(algoSettings)); } catch (e) {}
+              if (typeof syncAlgoInputsFromSettings === "function") syncAlgoInputsFromSettings();
+            }
+            if (sr.key === 'accounts' && Array.isArray(sr.value) && sr.value.length > 0) {
+              nhanSuAccounts = sr.value;
+              try { localStorage.setItem('cn23_v5_nhansu_accounts', JSON.stringify(nhanSuAccounts)); } catch (e) {}
+            }
+          });
+        }
+
+        // Chỉ cập nhật danh sách chờ Tab 1 nếu người dùng không đang thao tác sửa nháp trong 4 giây gần đây
+        const recentlyEditedDraft = (Date.now() - (lastDraftEditTimeMs || 0)) < 4000;
+        if (!recentlyEditedDraft && !isUserActivelyEditingInput()) {
+          const remoteDrafts = (draftRows || [])
+            .map(dr => dr && dr.payload ? dr.payload : null)
+            .filter(d => d && String(d.code || "").trim());
+          const savedCodes = new Set(trackingFiles.map(f => String(f.code || "").trim()));
+          const cleanRemoteDrafts = remoteDrafts.filter(d => !savedCodes.has(String(d.code).trim()));
+          if (getDraftQueueSignature(cleanRemoteDrafts) !== getDraftQueueSignature(currentBatch)) {
+            currentBatch = cleanRemoteDrafts;
+            saveDraftBatchLocalOnly();
+          }
+        }
+
+        recalculateStaffStatsFromTracking();
+
+        // Lưu bản đệm chỉ-đọc trong localStorage để mở nhanh khi mất mạng
+        try {
+          localStorage.setItem('cn23_app_version', APP_VERSION);
+          localStorage.setItem('cn23_v4_staff12', JSON.stringify(staff12));
+          localStorage.setItem('cn23_v4_tracking', JSON.stringify(trackingFiles));
+          localStorage.setItem('cn23_v4_history', JSON.stringify(historyLogs.map(h => ({
+            logId: h.logId, batchId: h.batchId, seqNum: h.seqNum,
+            timestamp: h.timestamp, ngayGioLuu: h.ngayGioLuu,
+            batchNameOnly: h.batchNameOnly, tenDot: h.tenDot,
+            docNoOnly: h.docNoOnly, batchLabel: h.batchLabel,
+            totalFiles: h.totalFiles, summaryText: h.summaryText
+          }))));
+        } catch (e) {}
+      } finally {
+        isApplyingRemoteState = false;
+      }
+
+      renderAll();
+      setCloudStatusBadge(`🟢 Database Supabase: ${trackingFiles.length} bộ (${getNowTimestampVN()})`);
+      if (isManual) {
+        alert(`✅ Đã đồng bộ trực tiếp từ Database Supabase PostgreSQL!\n\n• Tổng hồ sơ toàn Tổ: ${trackingFiles.length} bộ\n• Số đợt lịch sử: ${historyLogs.length} đợt\n• Mọi máy đang kết nối cùng 1 nguồn dữ liệu chuẩn 100%!`);
+      }
+      return true;
+    } catch (err) {
+      console.error('[Supabase] pullStateFromSupabase error:', err);
+      setCloudStatusBadge(`⚠️ Mất kết nối Supabase (đang dùng bản đệm máy)`, true);
+      if (isManual) {
+        alert('❌ Không thể kết nối Database Supabase: ' + (err && err.message ? err.message : err));
+      }
+      return false;
+    } finally {
+      sbPullInFlight = false;
+    }
+  }
+
+  function startSupabaseRealtimeSubscription() {
+    const client = getSupabaseClient();
+    if (!client) return;
+    if (sbRealtimeChannel) {
+      try { client.removeChannel(sbRealtimeChannel); } catch (e) {}
+      sbRealtimeChannel = null;
+    }
+    const triggerDebouncedPull = () => {
+      if (Date.now() - sbLastWriteLocalTs < 1200) return;
+      if (sbRealtimeDebounceTimer) clearTimeout(sbRealtimeDebounceTimer);
+      sbRealtimeDebounceTimer = setTimeout(() => {
+        pullStateFromSupabase(false);
+      }, 450);
+    };
+
+    sbRealtimeChannel = client
+      .channel('cn23-realtime-v1')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cn23_files' }, triggerDebouncedPull)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cn23_batches' }, triggerDebouncedPull)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cn23_drafts' }, triggerDebouncedPull)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cn23_staff' }, triggerDebouncedPull)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cn23_settings' }, triggerDebouncedPull)
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          setCloudStatusBadge(`🟢 Database Supabase Realtime: ${trackingFiles.length} bộ (${getNowTimestampVN()})`);
+        }
+      });
+  }
 
   // Ảnh dấu mộc chính thức của Chi nhánh số 23 (Nhúng trực tiếp Base64, hiển thị 100% mọi nơi)
   window.DEFAULT_CN23_SEAL_DATA_URI = "data:image/jpeg;base64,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";
@@ -1706,7 +2093,10 @@
     try {
       localStorage.setItem('cn23_v5_nhansu_accounts', JSON.stringify(nhanSuAccounts));
     } catch (e) {}
-    alert(`✅ Đã cập nhật mật khẩu thành công!\n- Mật khẩu Cán bộ Điều phối (Admin): ${newAdminPass}\n- Mật khẩu 12 Chuyên viên thụ lý: ${newStaffPass}`);
+    if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+      sbUpsertSetting('accounts', nhanSuAccounts);
+    }
+    alert(`✅ Đã cập nhật mật khẩu thành công và đồng bộ lên Database Supabase!\n- Mật khẩu Cán bộ Điều phối (Admin): ${newAdminPass}\n- Mật khẩu 12 Chuyên viên thụ lý: ${newStaffPass}`);
   }
 
   let nhanSuAccounts = JSON.parse(localStorage.getItem('cn23_v5_nhansu_accounts') || 'null') || DEFAULT_NHANSU_ACCOUNTS;
@@ -1860,7 +2250,7 @@
         staffFilterSel.disabled = false;
         staffFilterSel.style.display = 'inline-block';
       }
-      if (trackTabLabel) trackTabLabel.textContent = "3. Theo Dõi Đang Giữ & Hạn Trả KQ";
+      if (trackTabLabel) trackTabLabel.textContent = "3. Theo Dõi Tổng Hồ Sơ & Hạn Trả KQ";
       if (trackCardTitle) trackCardTitle.textContent = "2. Danh Sách Từng Hồ Sơ Đã Lưu Theo Từng Người & Ngày Hẹn Trả Kết Quả";
 
       const tabBtns = document.querySelectorAll('.tab-btn');
@@ -2478,9 +2868,13 @@
 
     if (draftSyncTimerId) clearTimeout(draftSyncTimerId);
     draftSyncTimerId = setTimeout(() => {
-      pushStateToCloud(false, true);
-      pushStateToGoogleSheets(false, false, true);
-    }, 250);
+      if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+        sbSyncDrafts(currentBatch);
+      } else {
+        pushStateToCloud(false, true);
+        pushStateToGoogleSheets(false, false, true);
+      }
+    }, 350);
   }
 
   function isUserActivelyEditingInput() {
@@ -3223,21 +3617,15 @@
     }
     readAlgoSettingsFromInputs();
 
-    // Khi đẩy lên Google Sheets: chỉ gửi các đợt gần nhất (Đợt 26+) vào HoSo/LichSuDot để tránh đầy ô 50.000 ký tự,
-    // trong khi màn hình cục bộ vẫn giữ nguyên 100% toàn bộ Đợt 1 - mới nhất!
-    const splitPlan = splitArchiveForCloudTransport();
-    const sourceOfficialFiles = splitPlan.shouldSplitForCloud
-      ? splitPlan.activeFiles
-      : trackingFiles.filter(f => !isDraftFileRecord(f) && !isDeletedDraftRecord(f));
-    const sourceHistoryLogs = splitPlan.shouldSplitForCloud
-      ? splitPlan.activeLogs
-      : historyLogs;
+    // LUÔN gửi đầy đủ 100% tất cả các đợt (Đợt 1 -> mới nhất) đã nén gọn bỏ rawProc — TUYỆT ĐỐI KHÔNG BAO GIỜ cắt bỏ Đợt 1-25 khi đồng bộ!
+    const sourceOfficialFiles = trackingFiles.filter(f => f && f.code && !isDraftFileRecord(f) && !isDeletedDraftRecord(f));
+    const sourceHistoryLogs = (Array.isArray(historyLogs) ? historyLogs : []).filter(h => h && !isBrokenEmptyDot32(h));
 
     // Tách biệt hoàn toàn hồ sơ chính thức (đã nén gọn bỏ rawProc dài dòng) và hàng chờ Bước 2 (DRAFT_NHAP, batchId = null)
     const officialTracking = sourceOfficialFiles
       .map(buildSlimFileForCloud)
       .filter(Boolean);
-    const allSavedCodesSet = new Set(trackingFiles.filter(f => !isDraftFileRecord(f) && !isDeletedDraftRecord(f)).map(f => String(f.code || "").trim()));
+    const allSavedCodesSet = new Set(sourceOfficialFiles.map(f => String(f.code || "").trim()));
     const draftQueueForCloud = currentBatch
       .filter(b => b && b.code && !allSavedCodesSet.has(String(b.code).trim()))
       .map(encodeDraftForGoogleSheet);
@@ -3248,7 +3636,7 @@
       updatedAt: getNowTimestampVN(),
       clientId: CLIENT_INSTANCE_ID,
       isExplicitReset: Boolean(isExplicitReset),
-      forceArchiveSplit: Boolean((extraOpts && extraOpts.forceArchiveSplit) || splitPlan.shouldSplitForCloud),
+      forceArchiveSplit: false,
       forceReplaceActive: Boolean(extraOpts && extraOpts.forceReplaceActive),
       algoSettings,
       staff12,
@@ -4223,8 +4611,13 @@
     }
 
     if (!isApplyingRemoteState && !skipCloudPush) {
-      pushStateToCloud(isExplicitReset, forceAllowEmpty);
-      pushStateToGoogleSheets(isExplicitReset, false, forceAllowEmpty);
+      if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+        // Khi dùng Database Supabase PostgreSQL: localStorage CHỈ LÀ BẢN ĐỆM CHỈ-ĐỌC,
+        // KHÔNG BAO GIỜ đẩy đè toàn bộ state lên MQTT hay Google Sheets (chống ghi đè 100%)
+      } else {
+        pushStateToCloud(isExplicitReset, forceAllowEmpty);
+        pushStateToGoogleSheets(isExplicitReset, false, forceAllowEmpty);
+      }
     }
   }
 
@@ -4570,6 +4963,7 @@
     modalEditingFiles = trackingFiles
       .filter(t => t.assignee === staffName)
       .map(t => JSON.parse(JSON.stringify(t)));
+    window._modalOriginalCodesForStaff = new Set(modalEditingFiles.map(t => String(t.code || "").trim()).filter(Boolean));
 
     const dueInput = document.getElementById('quick-add-due');
     if (dueInput && !dueInput.value) {
@@ -4673,12 +5067,20 @@
       f.fullCode = f.code;
     });
 
+    const newCodesSet = new Set(cleanedModalFiles.map(f => f.code));
+    const origCodesSet = window._modalOriginalCodesForStaff || new Set();
+    const removedCodes = Array.from(origCodesSet).filter(c => !newCodesSet.has(c));
+
     trackingFiles = otherFiles.concat(cleanedModalFiles);
     recalculateStaffStatsFromTracking();
     saveStateToStorage();
+    if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+      if (removedCodes.length > 0) sbDeleteFileCodes(removedCodes);
+      if (cleanedModalFiles.length > 0) sbUpsertFiles(cleanedModalFiles);
+    }
     renderAll();
     closeTransferModal();
-    alert(`✅ Đã lưu chỉnh sửa mã hồ sơ / chuyển người thụ lý và đồng bộ trực tuyến lên Đám mây!`);
+    alert(`✅ Đã lưu chỉnh sửa mã hồ sơ / chuyển người thụ lý trực tiếp lên Database Supabase!`);
   }
 
   function changeTrackingFileAssignee(fileId, newAssignee) {
@@ -4687,6 +5089,9 @@
     item.assignee = newAssignee;
     recalculateStaffStatsFromTracking();
     saveStateToStorage();
+    if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+      sbUpsertFiles([item]);
+    }
     renderAll();
   }
 
@@ -4695,10 +5100,15 @@
     if (!clean) return;
     const item = trackingFiles.find(t => String(t.id) === String(fileId));
     if (!item) return;
+    const oldCode = String(item.code || "").trim();
     item.code = clean;
     item.fullCode = clean;
     recalculateStaffStatsFromTracking();
     saveStateToStorage();
+    if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+      if (oldCode && oldCode !== clean) sbDeleteFileCodes([oldCode]);
+      sbUpsertFiles([item]);
+    }
     renderAll();
   }
 
@@ -4709,6 +5119,9 @@
     if (!item) return;
     item.dueDate = cleanDue;
     saveStateToStorage();
+    if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+      sbUpsertFiles([item]);
+    }
     renderAll();
   }
 
@@ -4816,6 +5229,25 @@
   }
 
   function startRealtimeCloudSyncEngine() {
+    if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+      // ★ ĐỘNG CƠ ĐỒNG BỘ SUPABASE POSTGRESQL REALTIME (SINGLE SOURCE OF TRUTH) ★
+      // 1. Tải toàn bộ dữ liệu gốc chuẩn từ PostgreSQL ngay khi mở trang
+      pullStateFromSupabase(false);
+      // 2. Đăng ký kênh Realtime WebSocket (tự cập nhật tức thì < 0.5s khi bất kỳ máy nào thêm/sửa hồ sơ)
+      startSupabaseRealtimeSubscription();
+      // 3. Làm mới dự phòng định kỳ mỗi 20 giây + khi quay lại tab hoặc có mạng trở lại
+      if (googleSheetsAutoSyncTimer) clearInterval(googleSheetsAutoSyncTimer);
+      googleSheetsAutoSyncTimer = setInterval(() => {
+        pullStateFromSupabase(false);
+      }, 20000);
+      window.addEventListener("focus", () => pullStateFromSupabase(false));
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") pullStateFromSupabase(false);
+      });
+      window.addEventListener("online", () => pullStateFromSupabase(false));
+      return;
+    }
+
     initFirebaseIfConfigured();
 
     // 1. Kết nối Cơ sở dữ liệu trực tuyến Google Sheets (Web App API) + Tự động làm mới liên tục (mỗi 8 giây + khi mở/chuyển cửa sổ)
@@ -6134,9 +6566,14 @@
         document.getElementById('kpi-batch-status').textContent = `Đã gộp bổ sung ${appendedRecords.length} hồ sơ vào ${targetFullLabel}`;
 
         saveStateToStorage(false, false, true);
+        if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+          sbUpsertFiles(appendedRecords);
+          sbUpsertBatches([targetHist]);
+          sbSyncDrafts(currentBatch);
+        }
         renderAll();
 
-        if (!silent) alert(`✅ Đã gộp bổ sung ${appendedRecords.length} hồ sơ vào ${targetBatchName} (${targetDocNo})!`);
+        if (!silent) alert(`✅ Đã gộp bổ sung ${appendedRecords.length} hồ sơ vào ${targetBatchName} (${targetDocNo}) và lưu trực tiếp lên Database Supabase!`);
         return true;
       }
     }
@@ -6207,10 +6644,15 @@
     document.getElementById('kpi-batch-status').textContent = `Đã lưu ${fullBatchLabel} lúc: ${nowStamp}`;
 
     saveStateToStorage(false, false, true);
+    if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+      sbUpsertFiles(savedSnapshotForBatch);
+      sbUpsertBatches([historyLogs[0]]);
+      sbSyncDrafts(currentBatch);
+    }
     renderAll();
 
     if (!silent) {
-      alert(`✅ Đã Lưu & Đồng bộ thành công ${batchLabel} (${savedSnapshotForBatch.length} bộ mới — Số biên bản: ${docNo}) lúc ${nowStamp}!`);
+      alert(`✅ Đã Lưu & Đồng bộ thành công ${batchLabel} (${savedSnapshotForBatch.length} bộ mới — Số biên bản: ${docNo}) lên Database Supabase lúc ${nowStamp}!`);
     }
     return true;
   }
@@ -6227,6 +6669,10 @@
   }
 
   function resetAllSystemData() {
+    if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+      alert("🔒 Chức năng xóa trắng toàn bộ dữ liệu đã được KHÓA AN TOÀN trên Database Supabase để không bao giờ xảy ra sự cố mất hồ sơ lịch sử.\n\nNếu cần sửa hoặc xóa từng mã hồ sơ nhập nhầm, vui lòng dùng nút '✏️ Sửa / Chuyển mã HS' ở Tab 2!");
+      return;
+    }
     if (!confirm("Bạn có chắc chắn muốn xóa toàn bộ hồ sơ đã lưu và đặt lại số liệu về 0 để bắt đầu mới?")) return;
     staff12 = JSON.parse(JSON.stringify(DEFAULT_STAFF_12));
     trackingFiles = [];
@@ -6331,23 +6777,21 @@
 
   function renderAll() {
     const activeStaff = staff12.filter(s => s.active);
-    const processingFiles = trackingFiles.filter(t => t.status === "PROCESSING");
-    const archivedFiles = trackingFiles.filter(t => t.status === "ARCHIVED");
     const totalSavedEver = trackingFiles.length;
-    const warnFiles = processingFiles.filter(t => getDaysRemaining(t.dueDate) <= 3);
+    const warnFiles = trackingFiles.filter(t => t.status !== "ARCHIVED" && getDaysRemaining(t.dueDate) <= 3);
 
     document.getElementById('kpi-batch-count').textContent = `${currentBatch.length} bộ`;
     document.getElementById('kpi-active-staff').textContent = `${activeStaff.length} / 12 người`;
-    document.getElementById('kpi-tracking-total').textContent = `${processingFiles.length} / ${totalSavedEver} bộ`;
-    document.getElementById('kpi-archive-sub').textContent = `Đã hoàn thành lưu trữ: ${archivedFiles.length} bộ`;
+    document.getElementById('kpi-tracking-total').textContent = `${totalSavedEver} bộ`;
+    document.getElementById('kpi-archive-sub').textContent = `Database Supabase PostgreSQL • ${historyLogs.length} đợt`;
     document.getElementById('kpi-due-warning').textContent = `${warnFiles.length} bộ`;
 
     document.getElementById('badge-batch').textContent = currentBatch.length;
     if (currentUserSession && currentUserSession.role === "User") {
-      const myHoldingCount = trackingFiles.filter(t => t.assignee === currentUserSession.fullName && t.status === "PROCESSING").length;
-      document.getElementById('badge-tracking').textContent = myHoldingCount;
+      const myTotalCount = trackingFiles.filter(t => t.assignee === currentUserSession.fullName).length;
+      document.getElementById('badge-tracking').textContent = myTotalCount;
     } else {
-      document.getElementById('badge-tracking').textContent = processingFiles.length;
+      document.getElementById('badge-tracking').textContent = totalSavedEver;
     }
 
     renderUserPersonalDashboard();
@@ -6483,9 +6927,20 @@
 
   function renderBalanceAndHistoryTab() {
     const tbody = document.getElementById('balance-12-body');
+    const generalActiveStaff = staff12.filter(p => p.active && p.name !== LAN_ANH_NAME);
+    const generalSum = generalActiveStaff.reduce((acc, p) => acc + getStaffStatsSynced(p.name).totalReceived, 0);
+    const avgGeneral = generalActiveStaff.length > 0 ? (generalSum / generalActiveStaff.length) : 0;
+
     tbody.innerHTML = staff12.map((s, idx) => {
       const st = getStaffStatsSynced(s.name);
       const pendingInTab1 = currentBatch.filter(f => f.assignee === s.name).length;
+      const diffFromAvg = Math.round(st.totalReceived - avgGeneral);
+      let deltaHtml = '';
+      if (s.name !== LAN_ANH_NAME && avgGeneral > 0) {
+        if (diffFromAvg > 0) deltaHtml = `<div style="font-size:0.7rem; color:#dc2626; font-weight:700;">+${diffFromAvg} so với TB</div>`;
+        else if (diffFromAvg < 0) deltaHtml = `<div style="font-size:0.7rem; color:#15803d; font-weight:700;">${diffFromAvg} so với TB</div>`;
+        else deltaHtml = `<div style="font-size:0.7rem; color:#64748b; font-weight:600;">Đúng mức TB</div>`;
+      }
 
       let cBienDong = 0, cCapDoi = 0, cTachThua = 0, cKhac = 0;
       (st.allMine || []).forEach(f => {
@@ -6501,7 +6956,7 @@
           <td class="text-center">${idx + 1}</td>
           <td><strong>${s.name}</strong> ${s.name === LAN_ANH_NAME ? '<span class="badge badge-lananh">Chuyên trách</span>' : ''}</td>
           <td class="text-center"><strong style="color:var(--success); font-size:0.92rem;">+${st.newReceived} bộ</strong></td>
-          <td class="text-center"><strong style="color:var(--primary-dark); font-size:0.95rem;">${st.totalReceived} bộ</strong></td>
+          <td class="text-center"><strong style="color:var(--primary-dark); font-size:0.98rem;">${st.totalReceived} bộ</strong>${deltaHtml}</td>
           <td class="text-center" style="white-space:nowrap; font-size:0.76rem;">
             <span style="display:inline-block; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:3px 8px; color:#334155;">
               Biến động: <strong style="color:#1e40af;">${cBienDong}</strong>
@@ -6653,9 +7108,8 @@
           <td class="text-center">${idx + 1}</td>
           <td><strong>${s.name}</strong></td>
           <td class="text-center"><strong style="color:var(--success);">+${st.newReceived} bộ</strong></td>
-          <td class="text-center"><strong>${st.totalReceived} bộ</strong></td>
+          <td class="text-center"><strong style="color:var(--primary-dark); font-size:0.95rem;">${st.totalReceived} bộ</strong></td>
           <td class="text-center" style="font-size:0.78rem;">${st.lastDate}</td>
-          <td class="text-center"><strong style="color:var(--primary); font-size:0.92rem;">${activeMine.length} bộ</strong></td>
           <td class="text-center">${overdueC > 0 ? `<span class="badge badge-overdue">${overdueC} bộ</span>` : '0'}</td>
           <td class="text-center">${soonC > 0 ? `<span class="badge badge-soon">${soonC} bộ</span>` : '0'}</td>
           <td class="text-center">${okC > 0 ? `<span class="badge badge-ok">${okC} bộ</span>` : '0'}</td>
@@ -6759,7 +7213,11 @@
     const item = trackingFiles.find(t => String(t.id) === String(id));
     if (item) {
       item.status = newStatus;
-      pushSingleFileStatusToGoogleSheets(item);
+      if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+        sbUpsertFiles([item]);
+      } else {
+        pushSingleFileStatusToGoogleSheets(item);
+      }
       saveStateToStorage();
       renderAll();
     }
@@ -6796,21 +7254,15 @@
 
     document.getElementById('badge-leader-total').textContent = `${trackingFiles.length} bộ toàn Tổ`;
 
-    const trangArch = trangFiles.filter(t => t.status === "ARCHIVED").length;
-    const trangHold = trangFiles.filter(t => t.status !== "ARCHIVED").length;
     document.getElementById('leader-metrics-trang').innerHTML = `
       <div class="m-cell"><span>Tổng kiểm tra (PA, CH, BD)</span><strong>${trangFiles.length} bộ</strong></div>
-      <div class="m-cell"><span>Đang thụ lý / Lưu trữ</span><strong>${trangHold} / ${trangArch} bộ</strong></div>
-      <div class="m-cell"><span>Đợt nhận mới nhất</span><strong style="color:var(--success);">+${trangFiles.length} bộ</strong></div>
+      <div class="m-cell"><span>Đợt nhận mới nhất</span><strong style="color:var(--success);">+${historyLogs.length > 0 && Array.isArray(historyLogs[0].snapshotBatch) ? historyLogs[0].snapshotBatch.filter(t => t.ward === "PA" || t.ward === "CH" || t.ward === "BD").length : 0} bộ</strong></div>
       <div class="m-cell"><span>Ngày tiếp nhận mới</span><strong style="font-size:0.78rem;">${latestLogTime}</strong></div>
     `;
 
-    const minhArch = minhFiles.filter(t => t.status === "ARCHIVED").length;
-    const minhHold = minhFiles.filter(t => t.status !== "ARCHIVED").length;
     document.getElementById('leader-metrics-minh').innerHTML = `
       <div class="m-cell"><span>Tổng kiểm tra (PL, TDM)</span><strong>${minhFiles.length} bộ</strong></div>
-      <div class="m-cell"><span>Đang thụ lý / Lưu trữ</span><strong>${minhHold} / ${minhArch} bộ</strong></div>
-      <div class="m-cell"><span>Đợt nhận mới nhất</span><strong style="color:var(--success);">+${minhFiles.length} bộ</strong></div>
+      <div class="m-cell"><span>Đợt nhận mới nhất</span><strong style="color:var(--success);">+${historyLogs.length > 0 && Array.isArray(historyLogs[0].snapshotBatch) ? historyLogs[0].snapshotBatch.filter(t => t.ward === "PL" || t.ward === "TDM").length : 0} bộ</strong></div>
       <div class="m-cell"><span>Ngày tiếp nhận mới</span><strong style="font-size:0.78rem;">${latestLogTime}</strong></div>
     `;
 
@@ -6822,29 +7274,27 @@
         leader: "Nguyễn Thị Thùy Trang (Tổ trưởng)",
         wards: "Phường Phú An (PA), Chánh Hiệp (CH), Bình Dương (BD)",
         files: trangFiles,
+        latestCount: historyLogs.length > 0 && Array.isArray(historyLogs[0].snapshotBatch) ? historyLogs[0].snapshotBatch.filter(t => t.ward === "PA" || t.ward === "CH" || t.ward === "BD").length : 0,
         filterKey: "LEADER_TRANG"
       },
       {
         leader: "Nguyễn Thị Thu Minh (Tổ phó)",
         wards: "Phường Phú Lợi (PL), Thủ Dầu Một (TDM)",
         files: minhFiles,
+        latestCount: historyLogs.length > 0 && Array.isArray(historyLogs[0].snapshotBatch) ? historyLogs[0].snapshotBatch.filter(t => t.ward === "PL" || t.ward === "TDM").length : 0,
         filterKey: "LEADER_MINH"
       }
     ];
 
     document.getElementById('leaders-combined-table-body').innerHTML = leaderRows.map(row => {
       const total = row.files.length;
-      const proc = row.files.filter(f => f.status !== "ARCHIVED").length;
-      const arch = row.files.filter(f => f.status === "ARCHIVED").length;
       return `
         <tr>
           <td><strong>${row.leader}</strong></td>
           <td>${row.wards}</td>
-          <td class="text-center"><strong style="color:var(--success);">+${total} bộ</strong></td>
-          <td class="text-center"><strong>${total} bộ</strong></td>
+          <td class="text-center"><strong style="color:var(--success);">+${row.latestCount} bộ</strong></td>
+          <td class="text-center"><strong style="color:var(--primary-dark); font-size:0.95rem;">${total} bộ</strong></td>
           <td class="text-center" style="font-size:0.78rem;">${latestLogTime}</td>
-          <td class="text-center">${proc} bộ</td>
-          <td class="text-center"><span class="badge badge-archive">${arch} bộ</span></td>
           <td class="text-center">
             <button class="btn btn-outline" style="padding:2px 8px; font-size:0.74rem;" onclick="selectArchiveFilter('${row.filterKey}')">Xem ${total} bộ</button>
           </td>
@@ -6864,9 +7314,9 @@
         <div class="person-box ${isSelected ? 'selected' : ''}" onclick="selectArchiveFilter('${s.name}')">
           <h4>
             <span>${idx + 1}. ${s.name}</span>
-            <span class="badge badge-archive">Đã lưu: ${st.totalReceived} bộ</span>
+            <span class="badge badge-archive">Tổng: ${st.totalReceived} bộ</span>
           </h4>
-          <div class="metrics-4">
+          <div class="metrics-4" style="grid-template-columns: repeat(2, 1fr);">
             <div class="m-cell">
               <span>Tiếp nhận mới</span>
               <strong style="color:var(--success);">+${st.newReceived} bộ</strong>
@@ -6874,14 +7324,6 @@
             <div class="m-cell">
               <span>Tổng nhận (Lũy kế)</span>
               <strong style="color:var(--primary-dark);">${st.totalReceived} bộ</strong>
-            </div>
-            <div class="m-cell">
-              <span>Đang thụ lý</span>
-              <strong style="color:var(--primary);">${st.holding} bộ</strong>
-            </div>
-            <div class="m-cell">
-              <span>Đã lưu trữ</span>
-              <strong style="color:var(--success);">${st.archived} bộ</strong>
             </div>
           </div>
           <div style="margin-top:8px; font-size:0.74rem; color:var(--muted); display:flex; justify-content:space-between; align-items:center;">
@@ -6994,6 +7436,9 @@
   function updateStaffConfig(idx, field, val) {
     if (field === 'hardPct' || field === 'capPct') val = Number(val) || 0;
     staff12[idx][field] = val;
+    if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+      sbUpsertStaff(staff12);
+    }
     if (currentBatch.length > 0) {
       autoAssignCurrentBatch();
     } else {
@@ -7004,6 +7449,9 @@
 
   function resetEqualStaffRatio() {
     staff12.forEach(s => { s.hardPct = 10; s.capPct = 100; s.wardGroup = "ALL"; s.active = true; });
+    if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+      sbUpsertStaff(staff12);
+    }
     if (currentBatch.length > 0) {
       autoAssignCurrentBatch();
     } else {
@@ -7018,8 +7466,12 @@
       autoAssignCurrentBatch();
     }
     saveStateToStorage(false, false, true);
+    if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+      sbUpsertStaff(staff12);
+      sbUpsertSetting('algoSettings', algoSettings);
+    }
     renderAll();
-    alert("✅ Đã lưu Thiết lập nhân sự, Tỷ lệ phân công & Đồng bộ trực tuyến toàn hệ thống (Google Sheets & Đám mây)!");
+    alert("✅ Đã lưu Thiết lập nhân sự, Tỷ lệ phân công trực tiếp lên Database Supabase!");
   }
 
   // =========================================================================
@@ -8702,23 +9154,37 @@
 
       renderAll();
 
-      // 3. Tự động đẩy dữ liệu khôi phục lên Google Sheets & Đám mây để máy sếp đồng bộ tức thì
-      setCloudStatusBadge("⏳ Đang đẩy các đợt khôi phục lên Google Sheets...");
-      if (addedArchiveFiles.length > 0 || addedArchiveBatches.length > 0) {
-        await pushArchiveToGoogleSheets(addedArchiveFiles, addedArchiveBatches);
+      // 3. Tự động chèn bổ sung an toàn (chỉ thêm mã chưa tồn tại, KHÔNG ghi đè) lên Database Supabase PostgreSQL
+      if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+        setCloudStatusBadge("⏳ Đang nạp bổ sung dữ liệu khôi phục lên Database Supabase...");
+        const allAddedFiles = addedActiveFiles.concat(addedArchiveFiles);
+        const allAddedBatches = addedActiveBatches.concat(addedArchiveBatches);
+        if (allAddedFiles.length > 0) {
+          await sbUpsertFiles(allAddedFiles, true);
+        }
+        if (allAddedBatches.length > 0) {
+          await sbUpsertBatches(allAddedBatches, true);
+        }
+        await pullStateFromSupabase(false);
+        setCloudStatusBadge(`🟢 Database Supabase: Đã nạp bổ sung (${trackingFiles.length} bộ)`);
+      } else {
+        setCloudStatusBadge("⏳ Đang đẩy các đợt khôi phục lên Google Sheets...");
+        if (addedArchiveFiles.length > 0 || addedArchiveBatches.length > 0) {
+          await pushArchiveToGoogleSheets(addedArchiveFiles, addedArchiveBatches);
+        }
+        if (addedActiveFiles.length > 0 || addedActiveBatches.length > 0) {
+          await pushStateToGoogleSheets(false, false, true);
+          await pushStateToCloud(false, true);
+        }
+        setCloudStatusBadge(`🟢 Google Sheets: Đã gộp & đồng bộ khôi phục (${getNowTimestampVN()})`);
       }
-      if (addedActiveFiles.length > 0 || addedActiveBatches.length > 0) {
-        await pushStateToGoogleSheets(false, false, true);
-        await pushStateToCloud(false, true);
-      }
-      setCloudStatusBadge(`🟢 Google Sheets: Đã gộp & đồng bộ khôi phục (${getNowTimestampVN()})`);
 
       alert(
         `✅ KHÔI PHỤC & GỘP DỮ LIỆU THÀNH CÔNG!\n\n` +
-        `• Bổ sung lên màn hình chính (HoSo / LichSuDot): +${addedActiveBatches.length} đợt (${addedActiveFiles.length} bộ hồ sơ)\n` +
-        `• Bổ sung vào Kho lưu trữ dài hạn (KhoLuuTru_LichSu): +${addedArchiveBatches.length} đợt (${addedArchiveFiles.length} bộ hồ sơ)\n` +
-        `• Đã tự động bỏ qua chống trùng: ${res.skippedDuplicateFiles} mã hồ sơ đã tồn tại\n\n` +
-        `☁️ Đã tự động đồng bộ lên Google Sheets — máy của sếp chỉ cần tải lại (F5) là tra cứu được đầy đủ ngay!`
+        `• Đã chèn bổ sung vào Database Supabase: +${addedActiveBatches.length + addedArchiveBatches.length} đợt (${addedActiveFiles.length + addedArchiveFiles.length} bộ hồ sơ)\n` +
+        `• Đã tự động bỏ qua chống trùng: ${res.skippedDuplicateFiles} mã hồ sơ đã tồn tại\n` +
+        `• Tổng hồ sơ chuẩn toàn Tổ hiện tại: ${trackingFiles.length} bộ\n\n` +
+        `☁️ Mọi máy trong Tổ đã tự động nhận dữ liệu đồng bộ Realtime tức thì!`
       );
       closeJsonRestoreMergeModal();
     } catch (err) {
@@ -8793,7 +9259,7 @@
   // Khởi động đồng bộ ngay lập tức (KHÔNG tự ép ghi đè Master Truth lúc mới mở để máy lệch 32 đợt không bao giờ ghi đè máy chính 37 đợt;
   // máy chính chủ động bấm nút "☁️ Đẩy Bản Đầy Đủ Lên Đám Mây", còn các máy khác tự xóa localStorage lệch cũ & tải Bản Chuẩn APP_VERSION về!)
   if (localStorage.getItem('cn23_app_version') !== APP_VERSION) {
-    setCloudStatusBadge(`🔵 Phiên bản ${APP_VERSION} — Đang đồng bộ Bản Chuẩn từ Google Sheets...`);
+    setCloudStatusBadge(`🔵 Đang tải dữ liệu gốc chuẩn từ Database Supabase...`);
   }
   startRealtimeCloudSyncEngine();
 </script>

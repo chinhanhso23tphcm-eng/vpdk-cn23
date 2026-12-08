@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hs-cn23-pwa-2026-12-07-v5b';
+const CACHE_NAME = 'hs-cn23-pwa-supabase-2026-12-08-v1';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -35,9 +35,10 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   const url = new URL(req.url);
 
-  // Không cache các request gọi API Google Apps Script / Google Sheets / Cloud Sync
+  // Không cache các request gọi API Supabase / Google Apps Script / Cloud Sync
   if (
     req.method !== 'GET' ||
+    url.hostname.includes('supabase.co') ||
     url.hostname.includes('script.google.com') ||
     url.hostname.includes('googleusercontent.com') ||
     url.hostname.includes('googleapis.com')
