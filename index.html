@@ -1561,9 +1561,25 @@
   // =========================================================================
   // ★ PHIÊN BẢN HỆ THỐNG & NHẬN DIỆN MÔI TRƯỜNG GOOGLE APPS SCRIPT ★
   // =========================================================================
-  const APP_VERSION = "2026.12.08.supabase.v2";
+  const APP_VERSION = "2026.12.11.supabase.v3";
   const MASTER_CHUNK_SIZE_CHARS = 40000;
   const IS_RUNNING_IN_GAS = (typeof google !== 'undefined' && Boolean(google && google.script && google.script.run));
+
+  // Sinh ID số nguyên thuần an toàn tuyệt đối cho cột BIGINT của PostgreSQL (tuyệt đối không để số thập phân)
+  let _cn23SeqCounter = 0;
+  function generateSafeIntId(offset = 0) {
+    _cn23SeqCounter = (_cn23SeqCounter + 1) % 1000;
+    return Math.floor(Date.now()) * 1000 + ((_cn23SeqCounter + Math.abs(Math.floor(Number(offset) || 0))) % 1000);
+  }
+
+  // Làm sạch tên chủ sử dụng: loại bỏ hoàn toàn chuỗi giữ chỗ "Theo HS 1 cửa" hoặc giá trị trống
+  function sanitizeOwnerName(rawVal) {
+    const s = String(rawVal || "").replace(/\s+/g, " ").trim();
+    if (!s) return "";
+    if (/^theo\s*hs\s*1\s*c[ửu]a$/i.test(s)) return "";
+    if (/^(chưa\s*r[õo]|kh[ôo]ng\s*c[óo]|n\/a|null|undefined|-+)$/i.test(s)) return "";
+    return s;
+  }
 
   // =========================================================================
   // ★ CƠ SỞ DỮ LIỆU ĐÁM MÂY CHÍNH: SUPABASE POSTGRESQL REALTIME ★
@@ -1601,12 +1617,14 @@
   function fileObjToSbRow(f) {
     const bl = String(f.batchLabel || "");
     const seq = Number(f.batchSeq || 0) || extractSeqNumFromTextSafe(f.docNoOnly || bl);
+    const rawNumId = Number(f.id);
+    const safeIntId = (Number.isFinite(rawNumId) && rawNumId > 0) ? Math.floor(rawNumId) : generateSafeIntId();
     return {
       code: String(f.code || "").trim(),
-      id: Number(f.id) || Date.now(),
+      id: safeIntId,
       full_code: String(f.fullCode || f.code || "").trim(),
       ward: String(f.ward || "TDM").trim(),
-      owner: String(f.owner || ""),
+      owner: sanitizeOwnerName(f.owner),
       type: typeof cleanProcName === "function" ? cleanProcName(f.rawProc || f.type) : String(f.type || ""),
       diff: String(f.diff || "NORM"),
       is_lan_anh_special: Boolean(f.isLanAnhSpecial),
@@ -1629,7 +1647,7 @@
       code: String(r.code || "").trim(),
       fullCode: String(r.full_code || r.code || "").trim(),
       ward: String(r.ward || "TDM").trim(),
-      owner: String(r.owner || ""),
+      owner: sanitizeOwnerName(r.owner),
       type: String(r.type || ""),
       rawProc: String(r.type || ""),
       diff: String(r.diff || "NORM"),
@@ -1648,9 +1666,11 @@
 
   function batchObjToSbRow(b) {
     const seq = Number(b.seqNum || 0) || extractSeqNumFromTextSafe(b.docNoOnly || b.batchLabel || b.batchNameOnly);
+    const rawLogId = Number(b.logId || b.batchId);
+    const safeLogId = (Number.isFinite(rawLogId) && rawLogId > 0) ? Math.floor(rawLogId) : Math.floor(Date.now());
     return {
       seq_num: seq,
-      log_id: Number(b.logId || b.batchId) || Date.now(),
+      log_id: safeLogId,
       timestamp_vn: String(b.timestamp || b.ngayGioLuu || ""),
       batch_name_only: String(b.batchNameOnly || b.tenDot || `Đợt ${seq}`),
       doc_no_only: String(b.docNoOnly || `${String(seq).padStart(2, '0')}/BBBG-ĐKCG`),
@@ -1672,9 +1692,11 @@
           return false;
         })
       : [];
-    const summaryText = matchedFiles.length > 0 && typeof buildBatchSummaryTextFromFiles === "function"
+    const storedTotal = Number(r.total_files || 0);
+    // Chỉ tạo lại summaryText từ matchedFiles khi matchedFiles có đủ (>= storedTotal) để không bao giờ bị hụt mã
+    const summaryText = (matchedFiles.length > 0 && matchedFiles.length >= storedTotal && typeof buildBatchSummaryTextFromFiles === "function")
       ? buildBatchSummaryTextFromFiles(matchedFiles)
-      : String(r.summary_text || "");
+      : (String(r.summary_text || "") || (matchedFiles.length > 0 && typeof buildBatchSummaryTextFromFiles === "function" ? buildBatchSummaryTextFromFiles(matchedFiles) : ""));
     return {
       logId: Number(r.log_id) || seq,
       batchId: Number(r.log_id) || seq,
@@ -1685,7 +1707,7 @@
       tenDot: String(r.batch_name_only || `Đợt ${seq}`),
       docNoOnly: docNo,
       batchLabel: bl || `${r.batch_name_only || ('Đợt ' + seq)} (${docNo})`,
-      totalFiles: matchedFiles.length > 0 ? matchedFiles.length : Number(r.total_files || 0),
+      totalFiles: Math.max(matchedFiles.length, storedTotal),
       summaryText,
       snapshotBatch: matchedFiles
     };
@@ -2737,6 +2759,12 @@
 
   function doesFileBelongToHistoryBatch(t, batchMeta) {
     if (!t || !t.code || isDraftFileRecord(t) || isDeletedDraftRecord(t)) return false;
+
+    // 0. Khớp trực tiếp theo số đợt chuẩn (batchSeq) từ Database Supabase
+    const explicitSeq = Number(t.batchSeq || 0);
+    if (explicitSeq > 0 && batchMeta.seqSet && batchMeta.seqSet.size > 0) {
+      return batchMeta.seqSet.has(explicitSeq);
+    }
 
     // 1. Khớp trực tiếp theo batchId / dotId / logId
     const tBatchId = String(t.batchId || t.dotId || "").trim();
@@ -3984,21 +4012,25 @@
               addCandidateFile(foundObj, segAssignee);
             } else {
               candidateCodeSet.add(c);
+              let recDateIso = "";
+              const mTs = String(h.timestamp || "").match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+              if (mTs) recDateIso = `${mTs[3]}-${mTs[2]}-${mTs[1]}`;
               candidateFiles.push({
-                id: Date.now() + Math.random(),
+                id: generateSafeIntId(candidateFiles.length + 1),
                 code: c,
                 fullCode: c,
                 ward: w,
-                owner: "Theo HS 1 cửa",
+                owner: "",
                 rawProc: "Đăng ký biến động QSDĐ (8 ngày)",
                 type: "Đăng ký biến động QSDĐ (8 ngày)",
                 diff: "NORM",
                 isLanAnhSpecial: false,
                 assignee: segAssignee,
-                receiveDate: "2026-11-10",
-                dueDate: "2026-11-20",
+                receiveDate: recDateIso || new Date().toISOString().slice(0, 10),
+                dueDate: "",
                 syncedAt: h.timestamp || "",
                 batchId: h.logId,
+                batchSeq: Number(h.seqNum || 0) || extractSeqNumFromTextSafe(h.docNoOnly || fullBatchLabel),
                 batchLabel: fullBatchLabel,
                 status: "PROCESSING"
               });
@@ -5040,19 +5072,20 @@
     }
 
     modalEditingFiles.push({
-      id: Date.now() + Math.floor(Math.random() * 1000),
+      id: generateSafeIntId(modalEditingFiles.length + 1),
       code: rawCode,
       fullCode: rawCode,
       ward: wardEl.value || "TDM",
-      owner: (ownerEl.value || "").trim() || "Theo HS 1 cửa",
+      owner: sanitizeOwnerName(ownerEl.value),
       type: "Đăng ký biến động (30A)",
       diff: "NORM",
       isLanAnhSpecial: false,
       assignee: currentTransferStaff,
       receiveDate: new Date().toISOString().slice(0, 10),
-      dueDate: dueEl.value || "2026-11-20",
+      dueDate: dueEl.value || "",
       syncedAt: getNowTimestampVN(),
       batchLabel: historyLogs.length > 0 ? historyLogs[0].batchLabel : "Đợt 1 (01/BBBG-ĐKCG)",
+      batchSeq: historyLogs.length > 0 ? (Number(historyLogs[0].seqNum) || 1) : 1,
       status: "PROCESSING"
     });
 
@@ -5917,11 +5950,11 @@
       const receiveIso = parseExcelDateExact(rawReceive) || new Date().toISOString().slice(0, 10);
       const dueIso = parseExcelDateExact(rawDue);
 
-      // 2. Bóc tách Người nộp / Chủ sử dụng
+      // 2. Bóc tách Người nộp / Chủ sử dụng (hỗ trợ nhiều nhãn cột Một cửa)
       let owner = "";
-      const ownerMatch = chunk.match(/Ngư[ờo]i\s*n[ộo]p\s*[:\-]?\s*([^\r\n\t]+?)(?=\s+Th[ửu]a\s*đ[ấa]t|\s+Đ[ịi]a\s*ch[ỉi]|\r|\n|$)/i);
+      const ownerMatch = chunk.match(/(?:Ngư[ờo]i\s*n[ộo]p(?:\s*đ[ơo]n)?|T[êe]n\s*t[ổo]\s*ch[ứu]c\s*,?\s*c[áa]\s*nh[âa]n|Ch[ủu]\s*s[ửu]\s*d[ụu]ng|H[ọo]\s*v[àa]\s*t[êe]n)\s*[:\-]?\s*([^\r\n\t]+?)(?=\s+Th[ửu]a\s*đ[ấa]t|\s+Đ[ịi]a\s*ch[ỉi]|\s+S[ốo]\s*đ[ịi][ệe]n\s*tho[ạa]i|\s+SĐT|\r|\n|$)/i);
       if (ownerMatch) {
-        owner = ownerMatch[1].trim();
+        owner = sanitizeOwnerName(ownerMatch[1]);
       }
 
       // 3. Bóc tách Thủ tục hành chính
@@ -5936,11 +5969,11 @@
       const isLanAnh = isLanAnhSpecialProcedure(rawProc || chunk);
 
       imported.push({
-        id: Date.now() + Math.random(),
+        id: generateSafeIntId(i + 1),
         code: displayCode,
         fullCode,
         ward,
-        owner: owner || "Theo HS 1 cửa",
+        owner: sanitizeOwnerName(owner),
         rawProc: rawProc || "CNVPDK_30A. Đăng ký biến động quyền sử dụng đất (8 ngày làm việc)",
         type: cleanProcName(rawProc || "CNVPDK_30A. Đăng ký biến động quyền sử dụng đất (8 ngày làm việc)"),
         diff: isLanAnh ? "LAN_ANH" : "NORM",
@@ -6095,14 +6128,28 @@
 
       if (hasReceiptHeader || hasApplicantHeader) {
         headerRowIdx = r;
+        let ownerExactMatched = false;
         rowNorm.forEach((cell, idx) => {
           if (!cell) return;
           if (cell === "SO BIEN NHAN" || cell === "MA HO SO" || cell === "MA HS" || cell.includes("BIEN NHAN")) {
             colCode = idx;
           } else if (cell === "TEN QUY TRINH" || cell === "TEN TTHC" || cell.includes("TEN THU TUC") || cell.includes("TEN QUY TRINH") || cell === "QUY TRINH") {
             colProc = idx;
-          } else if (!cell.includes("DIA CHI") && (cell === "NGUOI NOP DON" || cell.includes("NGUOI NOP") || cell.includes("TEN TO CHUC") || cell.includes("CHU SU DUNG"))) {
-            colOwner = idx;
+          } else if (
+            !cell.includes("DIA CHI") && !cell.includes("DIEN THOAI") && !cell.includes("SDT") && !cell.includes("SO DT") &&
+            !cell.includes("CCCD") && !cell.includes("CMND") && !cell.includes("EMAIL") && !cell.includes("NGAY") &&
+            !cell.includes("THU LY") && !cell.includes("PHUONG") && !cell.includes("QUY TRINH") && !cell.includes("THU TUC") &&
+            (
+              cell === "NGUOI NOP DON" || cell === "TEN TO CHUC, CA NHAN" || cell === "TEN TO CHUC CA NHAN" ||
+              cell === "CHU SU DUNG" || cell === "TEN CHU SU DUNG" || cell === "HO VA TEN" || cell === "TEN NGUOI NOP" ||
+              cell.includes("NGUOI NOP") || cell.includes("TEN TO CHUC") || cell.includes("CHU SU DUNG") || cell.includes("CHU HO SO")
+            )
+          ) {
+            const isExactOwnerCol = (cell === "NGUOI NOP DON" || cell === "TEN TO CHUC, CA NHAN" || cell === "TEN TO CHUC CA NHAN" || cell === "CHU SU DUNG" || cell === "TEN CHU SU DUNG");
+            if (colOwner === -1 || (isExactOwnerCol && !ownerExactMatched)) {
+              colOwner = idx;
+              if (isExactOwnerCol) ownerExactMatched = true;
+            }
           } else if (cell === "PHUONG/XA" || cell.startsWith("PHUONG/") || cell === "TEN PHUONG" || cell === "PHUONG" || cell.includes("DIA CHI TAI SAN")) {
             colWard = idx;
           } else if (cell === "NGAY TIEP NHAN" || cell.includes("NGAY TIEP NHAN") || cell === "TIEP NHAN") {
@@ -6171,6 +6218,7 @@
 
       let rawCode = String(row[colCode] !== undefined ? row[colCode] : "").trim();
       let rowShifted = false;
+      let colDelta = 0;
 
       // Phòng trường hợp dòng bị lệch cột khi dán văn bản có ký tự đặc biệt: tự tìm ô chứa Số biên nhận trong dòng
       if (!/\d{6}[-–—]\d{4}/.test(rawCode)) {
@@ -6178,6 +6226,7 @@
         if (altCodeIdx !== -1) {
           rawCode = String(row[altCodeIdx]).trim();
           rowShifted = (altCodeIdx !== colCode);
+          colDelta = altCodeIdx - colCode;
         }
       }
 
@@ -6192,12 +6241,35 @@
       totalDataRowsInFile++;
 
       let rawProc = (!rowShifted && colProc !== -1) ? String(row[colProc] || "").trim() : "";
+      if (!rawProc && rowShifted && colProc !== -1 && (colProc + colDelta) >= 0 && (colProc + colDelta) < row.length) {
+        rawProc = String(row[colProc + colDelta] || "").trim();
+      }
       if (!rawProc) {
         const foundProcCell = row.find(c => /CNVPDK|CNVPĐK|QT\d+|VPTINH|1\.\d{5,6}|Đăng ký|Cấp đổi|Cấp lại|Đính chính|Xóa ghi nợ|Gia hạn|Điều chỉnh|Tiếp tục sử dụng đất|Xác nhận tiếp tục/i.test(String(c || "")));
         if (foundProcCell) rawProc = String(foundProcCell).trim();
       }
 
-      let owner = (!rowShifted && colOwner !== -1) ? String(row[colOwner] || "").trim() : "";
+      let owner = "";
+      if (!rowShifted && colOwner !== -1) {
+        owner = sanitizeOwnerName(row[colOwner]);
+      } else if (rowShifted && colOwner !== -1 && (colOwner + colDelta) >= 0 && (colOwner + colDelta) < row.length) {
+        owner = sanitizeOwnerName(row[colOwner + colDelta]);
+      }
+      // Dự phòng thông minh CHỈ khi dán bảng không có dòng tiêu đề (colOwner === -1) để không bao giờ lấy nhầm cột Địa chỉ
+      if (!owner && colOwner === -1) {
+        for (let ci = 0; ci < row.length; ci++) {
+          if (ci === colCode || ci === colProc || ci === colWard || ci === colReceive || ci === colDue) continue;
+          const cand = sanitizeOwnerName(row[ci]);
+          if (!cand || cand.length < 3 || cand.length > 90) continue;
+          if (/^\d+$/.test(cand) || /^\d+[\s\/]/.test(cand) || /^0\d{8,11}$/.test(cand.replace(/[\s.\-]/g, ""))) continue;
+          if (/\d{6}[-–—]\d{4}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}/.test(cand)) continue;
+          const cn = normalizeText(cand);
+          if (/^(PHUONG|XA|SO NHA|KHU PHO|TO \d|AP |DUONG |CNVPDK|QT\d|VPTINH|DANG KY|CAP DOI|MOT CUA|CHUA KET)/.test(cn)) continue;
+          if (/(PHUONG|THANH PHO|TINH|DUONG |KHU PHO|SO NHA)/i.test(cn)) continue;
+          owner = cand;
+          break;
+        }
+      }
       const rawWard = (!rowShifted && colWard !== -1 && row[colWard]) ? String(row[colWard]) : row.join(" ");
       const ward = detectWardFromText(rawWard);
 
@@ -6215,11 +6287,11 @@
       const isLanAnh = isLanAnhSpecialProcedure(rawProc);
 
       imported.push({
-        id: Date.now() + Math.random(),
+        id: generateSafeIntId(r + 1),
         code: displayCode,
         fullCode: rawCode,
         ward,
-        owner: owner || "Theo HS 1 cửa",
+        owner: sanitizeOwnerName(owner),
         rawProc,
         type: cleanProcName(rawProc),
         diff: isLanAnh ? "LAN_ANH" : "NORM",
@@ -6432,7 +6504,7 @@
   // =========================================================================
   // 5. KHI NÀO BẤM "LƯU LẠI" THÌ MỚI TÍNH HỒ SƠ LÊN & ĐỒNG BỘ TOÀN HỆ THỐNG
   // =========================================================================
-  function syncAndSaveBatchToSystem(silent = false) {
+  async function syncAndSaveBatchToSystem(silent = false) {
     if (currentBatch.length === 0) {
       if (!silent) alert("Hiện không có hồ sơ nào trong danh sách chờ ở Tab 1 để lưu!");
       return false;
@@ -6475,7 +6547,7 @@
         code: c,
         fullCode: String(f.fullCode || c).trim(),
         ward: String(f.ward || "TDM").trim(),
-        owner: String(f.owner || "").trim() || "Theo HS 1 cửa",
+        owner: sanitizeOwnerName(f.owner),
         assignee: cleanAssignee
       });
     });
@@ -6489,6 +6561,9 @@
       }
       currentBatch = [];
       saveDraftBatchLocalOnly();
+      if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+        await sbSyncDrafts([]);
+      }
       renderAll();
       if (!silent) {
         alert("ℹ️ Tất cả các mã hồ sơ trong danh sách chờ đều đã được lưu ở các đợt trước (hệ thống tự động lọc trùng để không cộng dồn vào đợt mới)!");
@@ -6502,21 +6577,23 @@
     const docEl = document.getElementById('print-doc-number');
     const nowStamp = getNowTimestampVN();
 
-    // TRƯỜNG HỢP 1: CHỌN "BỔ SUNG VÀO ĐỢT CŨ" (XỬ LÝ HỒ SƠ CHUYỂN TRỄ)
+    // TRƯỜNG HỢP 1: CHỌN "BỔ SUNG VÀO ĐỢT CŨ" (XỬ LÝ HỒ SƠ CHUYỂN TRỄ — ĐỒNG BỘ TRỰC TIẾP SUPABASE + ĐỦ KHI IN TAB 6)
     if (targetBatchVal !== 'NEW_BATCH' && Array.isArray(historyLogs) && historyLogs.length > 0) {
       const targetIdx = historyLogs.findIndex(
-        h => String(h.docNoOnly) === String(targetBatchVal) || String(h.logId) === String(targetBatchVal) || String(h.batchId) === String(targetBatchVal)
+        h => String(h.docNoOnly) === String(targetBatchVal) || String(h.logId) === String(targetBatchVal) || String(h.batchId) === String(targetBatchVal) || String(h.seqNum) === String(targetBatchVal)
       );
       if (targetIdx !== -1) {
         const targetHist = historyLogs[targetIdx];
-        const targetBatchId = targetHist.batchId || targetHist.logId || Date.now();
-        const targetBatchName = targetHist.tenDot || targetHist.batchNameOnly || `Đợt ${historyLogs.length - targetIdx}`;
-        const targetDocNo = targetHist.docNoOnly || `${String(historyLogs.length - targetIdx).padStart(2, '0')}/BBBG-ĐKCG`;
+        const targetSeq = Number(targetHist.seqNum || 0) || extractSeqNumFromTextSafe(targetHist.docNoOnly || targetHist.batchLabel || targetHist.batchNameOnly) || (historyLogs.length - targetIdx);
+        const targetBatchId = Math.floor(Number(targetHist.batchId || targetHist.logId) || Date.now());
+        const targetBatchName = targetHist.tenDot || targetHist.batchNameOnly || `Đợt ${targetSeq}`;
+        const targetDocNo = targetHist.docNoOnly || `${String(targetSeq).padStart(2, '0')}/BBBG-ĐKCG`;
         const targetFullLabel = targetHist.batchLabel || `${targetBatchName} (${targetDocNo})`;
         const targetStamp = targetHist.ngayGioLuu || targetHist.timestamp || nowStamp;
 
         targetHist.logId = targetBatchId;
         targetHist.batchId = targetBatchId;
+        targetHist.seqNum = targetSeq;
         targetHist.tenDot = targetBatchName;
         targetHist.batchNameOnly = targetBatchName;
         targetHist.docNoOnly = targetDocNo;
@@ -6524,19 +6601,29 @@
         targetHist.timestamp = targetStamp;
         targetHist.batchLabel = targetFullLabel;
 
-        if (!Array.isArray(targetHist.snapshotBatch)) {
-          targetHist.snapshotBatch = [];
+        // Gom đầy đủ toàn bộ hồ sơ CŨ đã có của đợt này (từ cả trackingFiles lẫn snapshotBatch) trước khi nối thêm
+        const mergedBatchMap = new Map();
+        const existingInTracking = findFilesForHistoryBatch(targetHist, trackingFiles);
+        existingInTracking.forEach(ef => {
+          if (ef && ef.code) mergedBatchMap.set(String(ef.code).trim(), JSON.parse(JSON.stringify(ef)));
+        });
+        if (Array.isArray(targetHist.snapshotBatch)) {
+          targetHist.snapshotBatch.forEach(sf => {
+            if (sf && sf.code && !mergedBatchMap.has(String(sf.code).trim())) {
+              mergedBatchMap.set(String(sf.code).trim(), JSON.parse(JSON.stringify(sf)));
+            }
+          });
         }
 
         const appendedRecords = [];
         newFilesOnly.forEach((f, idx) => {
           const cleanType = cleanProcName(f.rawProc || f.type);
           const record = {
-            id: f.id || (targetBatchId + idx + 1),
+            id: generateSafeIntId(idx + 1),
             code: f.code,
             fullCode: f.fullCode || f.code,
             ward: f.ward,
-            owner: f.owner,
+            owner: sanitizeOwnerName(f.owner),
             rawProc: f.rawProc || f.type || cleanType,
             type: cleanType,
             diff: f.diff || "NORM",
@@ -6547,51 +6634,71 @@
             syncedAt: targetStamp,
             ngayGioLuu: targetStamp,
             batchId: targetBatchId,
+            batchSeq: targetSeq,
             tenDot: targetBatchName,
             docNoOnly: targetDocNo,
             batchLabel: targetFullLabel,
             status: "PROCESSING"
           };
           trackingFiles.push(record);
-          targetHist.snapshotBatch.push(JSON.parse(JSON.stringify(record)));
+          mergedBatchMap.set(String(record.code).trim(), JSON.parse(JSON.stringify(record)));
           appendedRecords.push(record);
         });
 
-        targetHist.summaryText = buildBatchSummaryTextFromFiles(targetHist.snapshotBatch);
-        targetHist.totalFiles = targetHist.snapshotBatch.length;
+        const mergedBatchList = Array.from(mergedBatchMap.values());
+        targetHist.snapshotBatch = mergedBatchList;
+        targetHist.summaryText = buildBatchSummaryTextFromFiles(mergedBatchList);
+        targetHist.totalFiles = mergedBatchList.length;
+
+        // Đẩy ngay lên Supabase (chờ xác nhận thành công trước khi cập nhật giao diện & chuyển sang In Tab 6)
+        if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+          setCloudStatusBadge(`⏳ Đang lưu bổ sung +${appendedRecords.length} bộ vào ${targetDocNo} lên Supabase...`);
+          const filesOk = await sbUpsertFiles(appendedRecords);
+          const batchOk = await sbUpsertBatches([targetHist]);
+          if (!filesOk || !batchOk) {
+            alert(`❌ Lỗi khi lưu hồ sơ bổ sung vào ${targetBatchName} (${targetDocNo}) lên Database Supabase!\nVui lòng kiểm tra kết nối mạng và thử bấm Lưu lại.`);
+            return false;
+          }
+        }
 
         if (lblEl) lblEl.value = targetBatchName;
         if (docEl) docEl.value = targetDocNo;
 
-        window.lastSavedBatchForPrint = JSON.parse(JSON.stringify(targetHist.snapshotBatch));
         currentBatch = unassignedFiles;
         deletedDraftCodesSet.clear();
-        selectedPrintSource = `HIST_${targetIdx}`;
         if (saveTargetSel) saveTargetSel.value = 'NEW_BATCH';
 
         recalculateStaffStatsFromTracking();
-        document.getElementById('kpi-batch-status').textContent = `Đã gộp bổ sung ${appendedRecords.length} hồ sơ vào ${targetFullLabel}`;
+        const finalTargetIdx = historyLogs.findIndex(
+          h => Number(h.seqNum) === targetSeq || String(h.docNoOnly) === targetDocNo
+        );
+        selectedPrintSource = finalTargetIdx !== -1 ? `HIST_${finalTargetIdx}` : `HIST_${targetIdx}`;
+        if (finalTargetIdx !== -1) {
+          historyLogs[finalTargetIdx].snapshotBatch = JSON.parse(JSON.stringify(mergedBatchList));
+          historyLogs[finalTargetIdx].totalFiles = mergedBatchList.length;
+          historyLogs[finalTargetIdx].summaryText = buildBatchSummaryTextFromFiles(mergedBatchList);
+        }
+        window.lastSavedBatchForPrint = JSON.parse(JSON.stringify(mergedBatchList));
+        document.getElementById('kpi-batch-status').textContent = `Đã gộp bổ sung ${appendedRecords.length} hồ sơ vào ${targetFullLabel} (Tổng đợt: ${mergedBatchList.length} bộ)`;
 
         saveStateToStorage(false, false, true);
         if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
-          sbUpsertFiles(appendedRecords);
-          sbUpsertBatches([targetHist]);
-          sbSyncDrafts(currentBatch);
+          await sbSyncDrafts(currentBatch);
         }
         renderAll();
 
-        if (!silent) alert(`✅ Đã gộp bổ sung ${appendedRecords.length} hồ sơ vào ${targetBatchName} (${targetDocNo}) và lưu trực tiếp lên Database Supabase!`);
+        if (!silent) alert(`✅ Đã gộp bổ sung +${appendedRecords.length} hồ sơ vào ${targetBatchName} (${targetDocNo}) — Tổng đợt hiện tại: ${mergedBatchList.length} bộ — và lưu thành công lên Database Supabase!`);
         return true;
       }
     }
 
-    // TRƯỜNG HỢP 2: MẶC ĐỊNH (+ TẠO ĐỢT & SỐ BIÊN BẢN MỚI — đồng nhất batchId/tenDot/ngayGioLuu trên mọi hồ sơ)
+    // TRƯỜNG HỢP 2: MẶC ĐỊNH (+ TẠO ĐỢT & SỐ BIÊN BẢN MỚI — đồng nhất batchId/batchSeq/tenDot/ngayGioLuu trên mọi hồ sơ)
     const nextSeq = getNextBatchSequenceNumber();
     const padSeq = String(nextSeq).padStart(2, '0');
     const batchLabel = buildBatchNameWithSession(nextSeq, nowStamp);
     const docNo = `${padSeq}/BBBG-ĐKCG`;
     const fullBatchLabel = `${batchLabel} (${docNo})`;
-    const newBatchId = Date.now();
+    const newBatchId = Math.floor(Date.now());
 
     if (lblEl) lblEl.value = batchLabel;
     if (docEl) docEl.value = docNo;
@@ -6600,11 +6707,11 @@
     newFilesOnly.forEach((f, idx) => {
       const cleanType = cleanProcName(f.rawProc || f.type);
       const record = {
-        id: f.id || (newBatchId + idx + 1),
+        id: generateSafeIntId(idx + 1),
         code: f.code,
         fullCode: f.fullCode || f.code,
         ward: f.ward,
-        owner: f.owner,
+        owner: sanitizeOwnerName(f.owner),
         rawProc: f.rawProc || f.type || cleanType,
         type: cleanType,
         diff: f.diff || "NORM",
@@ -6615,6 +6722,7 @@
         syncedAt: nowStamp,
         ngayGioLuu: nowStamp,
         batchId: newBatchId,
+        batchSeq: nextSeq,
         tenDot: batchLabel,
         docNoOnly: docNo,
         batchLabel: fullBatchLabel,
@@ -6625,8 +6733,7 @@
     });
 
     const summaryText = buildBatchSummaryTextFromFiles(savedSnapshotForBatch);
-
-    historyLogs.unshift({
+    const newBatchLogObj = {
       logId: newBatchId,
       batchId: newBatchId,
       seqNum: nextSeq,
@@ -6639,7 +6746,19 @@
       totalFiles: savedSnapshotForBatch.length,
       summaryText,
       snapshotBatch: savedSnapshotForBatch
-    });
+    };
+
+    if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
+      setCloudStatusBadge(`⏳ Đang lưu ${batchLabel} (${savedSnapshotForBatch.length} bộ) lên Database Supabase...`);
+      const filesOk = await sbUpsertFiles(savedSnapshotForBatch);
+      const batchOk = await sbUpsertBatches([newBatchLogObj]);
+      if (!filesOk || !batchOk) {
+        alert(`❌ Lỗi khi lưu ${batchLabel} lên Database Supabase! Vui lòng kiểm tra kết nối mạng và thử lại.`);
+        return false;
+      }
+    }
+
+    historyLogs.unshift(newBatchLogObj);
 
     window.lastSavedBatchForPrint = JSON.parse(JSON.stringify(savedSnapshotForBatch));
     currentBatch = unassignedFiles;
@@ -6652,9 +6771,7 @@
 
     saveStateToStorage(false, false, true);
     if (typeof SUPABASE_ENABLED !== "undefined" && SUPABASE_ENABLED) {
-      sbUpsertFiles(savedSnapshotForBatch);
-      sbUpsertBatches([historyLogs[0]]);
-      sbSyncDrafts(currentBatch);
+      await sbSyncDrafts(currentBatch);
     }
     renderAll();
 
@@ -6664,15 +6781,17 @@
     return true;
   }
 
-  function commitAndGoToPrint() {
+  async function commitAndGoToPrint() {
     if (currentBatch.length > 0) {
-      syncAndSaveBatchToSystem(true);
+      const ok = await syncAndSaveBatchToSystem(true);
+      if (!ok) return;
     } else if (!window.lastSavedBatchForPrint || window.lastSavedBatchForPrint.length === 0) {
       alert("Chưa có hồ sơ để in!");
       return;
     }
     const tabBtns = document.querySelectorAll('.tab-btn');
     switchTab('tab-print', tabBtns[5]);
+    renderPrintPages();
   }
 
   function resetAllSystemData() {
@@ -7057,9 +7176,7 @@
   function restoreHistoryToPrint(logIdx) {
     const item = historyLogs[logIdx];
     if (!item) return;
-    const resolvedBatch = (Array.isArray(item.snapshotBatch) && item.snapshotBatch.length > 0)
-      ? item.snapshotBatch
-      : findFilesForHistoryBatch(item, trackingFiles);
+    const resolvedBatch = findFilesForHistoryBatch(item, trackingFiles);
     window.lastSavedBatchForPrint = JSON.parse(JSON.stringify(resolvedBatch));
     selectedPrintSource = `HIST_${logIdx}`;
     const tabBtns = document.querySelectorAll('.tab-btn');
@@ -7582,9 +7699,19 @@
       const hIdx = Number(selectedPrintSource.replace("HIST_", ""));
       const hItem = historyLogs[hIdx];
       if (hItem) {
-        printBatch = (Array.isArray(hItem.snapshotBatch) && hItem.snapshotBatch.length > 0)
-          ? hItem.snapshotBatch
-          : findFilesForHistoryBatch(hItem, trackingFiles);
+        // Hợp nhất đầy đủ cả hồ sơ cũ lẫn hồ sơ mới chèn bổ sung thuộc đợt này (ưu tiên bản mới nhất trong trackingFiles)
+        const unionMap = new Map();
+        findFilesForHistoryBatch(hItem, trackingFiles).forEach(f => {
+          if (f && f.code) unionMap.set(String(f.code).trim(), f);
+        });
+        if (Array.isArray(hItem.snapshotBatch)) {
+          hItem.snapshotBatch.forEach(f => {
+            if (f && f.code && !unionMap.has(String(f.code).trim())) {
+              unionMap.set(String(f.code).trim(), f);
+            }
+          });
+        }
+        printBatch = Array.from(unionMap.values());
         batchTimestamp = hItem.timestamp || batchTimestamp;
         if (!isManualHeaderEdit) {
           const seqFallback = Number(hItem.seqNum || 0) || (historyLogs.length - hIdx);
@@ -7613,9 +7740,18 @@
     const y = now.getFullYear();
 
     // Chỉ thể hiện: STT | Họ và tên Người thụ lý | Danh sách Hồ sơ nhận | Ký nhận (KHÔNG thể hiện số lượng)
+    // Tự động làm sạch chuỗi "Theo HS 1 cửa": nếu không có tên chủ SD thật -> chỉ hiện Mã biên nhận (Phường - Hẹn: ngày)
     const summaryRows = staff12.filter(s => s.active).map((p, idx) => {
       const mine = printBatch.filter(f => f.assignee === p.name);
-      const codeList = mine.map(m => `<strong>${m.code}</strong> - ${m.owner} (${m.ward} - Hẹn: ${formatDateVN(m.dueDate).slice(0,5)})`).join('<br/>');
+      const codeList = mine.map(m => {
+        const cleanOwn = sanitizeOwnerName(m.owner);
+        const dueFmt = m.dueDate ? formatDateVN(m.dueDate) : "";
+        const dueShort = (dueFmt && dueFmt !== "-") ? dueFmt.slice(0, 5) : "";
+        const wardDue = dueShort ? `${m.ward} - Hẹn: ${dueShort}` : `${m.ward}`;
+        return cleanOwn
+          ? `<strong>${m.code}</strong> - ${cleanOwn} (${wardDue})`
+          : `<strong>${m.code}</strong> (${wardDue})`;
+      }).join('<br/>');
 
       return `
         <tr>
@@ -7674,7 +7810,7 @@
           <td style="text-align:center;">${idx + 1}</td>
           <td><strong>${f.code}</strong></td>
           <td style="text-align:center;">${f.ward} (${getCheckerByWard(f.ward)})</td>
-          <td>${f.owner}</td>
+          <td>${sanitizeOwnerName(f.owner) || "-"}</td>
           <td title="${escapeHtmlAttr(f.rawProc || f.type)}">${cleanProcName(f.rawProc || f.type)}</td>
           <td style="text-align:center;">${formatDateVN(f.receiveDate)}</td>
           <td style="text-align:center;"><strong>${formatDateVN(f.dueDate)}</strong></td>
@@ -8081,7 +8217,7 @@
         t.code || t.fullCode || "",
         t.batchLabel || "Đợt đã lưu",
         formatWardFullName(t.ward),
-        t.owner || "Theo HS 1 cửa",
+        sanitizeOwnerName(t.owner) || "",
         cleanProcName(t.rawProc || t.type),
         diffText,
         recDateVN,
@@ -8473,7 +8609,7 @@
     const fullCode = String(raw.fullCode || raw.maDayDu || rawCode || shortCode).replace(/^'+/, "").trim();
     const rawWard = raw.ward || raw.phuong || "TDM";
     const ward = detectWardFromText(rawWard);
-    const owner = String(raw.owner || raw.chuSuDung || raw.nguoiNopDon || "").trim() || "Theo HS 1 cửa";
+    const owner = sanitizeOwnerName(raw.owner || raw.chuSuDung || raw.nguoiNopDon);
     const rawProcText = String(raw.rawProc || raw.type || raw.tenThuTuc || "Đăng ký biến động QSDĐ").trim();
     const cleanType = cleanProcName(rawProcText);
     const isLanAnh = Boolean(raw.isLanAnhSpecial || raw.diff === "LAN_ANH" || isLanAnhSpecialProcedure(rawProcText));
