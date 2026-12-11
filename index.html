@@ -866,10 +866,10 @@
       <div class="value" id="kpi-tracking-total">0 bộ</div>
       <div class="sub" id="kpi-archive-sub">Database Supabase PostgreSQL</div>
     </div>
-    <div class="stat-box" style="border-left-color: #dc2626;">
-      <div class="label">Cảnh báo hạn trả kết quả</div>
-      <div class="value" id="kpi-due-warning" style="color: var(--danger);">0 bộ</div>
-      <div class="sub">Quá hạn hoặc sắp đến hạn (≤ 3 ngày)</div>
+    <div class="stat-box" style="border-left-color: #15803d; background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%);">
+      <div class="label" style="color:#166534;">Tiếp nhận mới nhất</div>
+      <div class="value" id="kpi-due-warning" style="color: #15803d;">0 bộ</div>
+      <div class="sub" id="kpi-latest-batch-sub">Chưa có đợt tiếp nhận</div>
     </div>
   </div>
 
@@ -1004,7 +1004,7 @@
         </label>
         <label style="display:flex; align-items:center; gap:4px; cursor:pointer; color:var(--purple); font-weight:700;">
           <input type="checkbox" id="chk-lan-anh-rule" checked onchange="autoAssignCurrentBatch()" />
-          Tự động đẩy 5 nhóm công việc riêng (Xóa nợ, Đính chính, Gia hạn/Tiếp tục SDĐ nông nghiệp, Điều chỉnh/Giao đất, Cập nhật thông tin) cho Phạm Nguyễn Lan Anh
+          Tự động đẩy 4 thủ tục chuyên trách (CNVPDK_26 Đính chính, CNVPDK_33 Xóa nợ, CNVPDK_31A Đổi tên/Thay đổi thông tin, CNVPDK_38 Tiếp tục sử dụng đất) cho Phạm Nguyễn Lan Anh
         </label>
         <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
           <input type="checkbox" id="chk-group-same-owner" checked onchange="autoAssignCurrentBatch()" />
@@ -1118,7 +1118,7 @@
               <th class="text-center">Tiếp Nhận Mới</th>
               <th class="text-center">Tổng Nhận (Lũy Kế)</th>
               <th class="text-center">Ngày Tiếp Nhận Mới</th>
-              <th class="text-center" style="color:var(--danger);">Quá Hạn Trả</th>
+              <th class="text-center" style="color:var(--primary-dark);">Cơ Cấu Thủ Tục Chính</th>
               <th class="text-center" style="color:var(--warning);">Sắp Đến Hạn (≤ 3 ngày)</th>
               <th class="text-center" style="color:var(--success);">Còn Trong Hạn</th>
               <th class="text-center">Hẹn Trả Gần Nhất</th>
@@ -1343,15 +1343,15 @@
         <span class="badge badge-lananh">Đang kích hoạt tự động nhận diện</span>
       </div>
       <p style="font-size:0.82rem; color:var(--text); margin-bottom:10px;">
-        Khi đưa file Excel Một cửa hoặc dán dữ liệu vào, bất kỳ hồ sơ nào thuộc <strong>5 Nhóm Công Việc Chuyên Trách (Mã quy trình / Tên thủ tục)</strong> dưới đây sẽ được hệ thống <strong>tự động gán ngay cho bà Phạm Nguyễn Lan Anh</strong> và khóa cố định. Các hồ sơ thông thường khác vẫn triển khai chia bình thường cho 12 chuyên viên (bao gồm cả bà Lan Anh):
+        Khi đưa file Excel Một cửa, dán dữ liệu hoặc bấm <strong>Tự Động Chia Lại</strong>, bất kỳ hồ sơ nào thuộc đúng <strong>4 Thủ Tục Chuyên Trách Mặc Định</strong> dưới đây sẽ được hệ thống <strong>tự động gán ngay cho bà Phạm Nguyễn Lan Anh và tick sẵn ô Khóa</strong>. Tất cả các thủ tục khác (bao gồm CNVPDK_35B, QT20B, gia hạn sở hữu nhà ở...) được chia đều cho cả 12 chuyên viên:
       </p>
       <div class="table-wrap">
         <table style="background:#fff;">
           <thead>
             <tr>
-              <th class="text-center" style="width:45px;">Nhóm</th>
-              <th style="width:230px;">Mã Quy Trình / Mã Thủ Tục</th>
-              <th>Tên Thủ Tục / Thành Phần Hồ Sơ Tự Động Đẩy Cho Bà Phạm Nguyễn Lan Anh</th>
+              <th class="text-center" style="width:45px;">STT</th>
+              <th style="width:240px;">Mã Quy Trình / Mã Thủ Tục</th>
+              <th>Tên Thủ Tục Chuyên Trách &amp; Từ Khóa Tự Động Nhận Diện</th>
               <th style="width:170px;" class="text-center">Người Nhận Cố Định</th>
             </tr>
           </thead>
@@ -1359,71 +1359,49 @@
             <tr>
               <td class="text-center"><strong>1</strong></td>
               <td>
-                <strong>Nhóm Xóa nợ:</strong><br/>
-                <code>CNVPĐK-1.012795</code>, <code>CNVPDK_33</code><br/>
-                <em>(kèm <code>1.115929</code>, <code>1.013988</code>)</em>
+                <strong><code>CNVPDK_26</code></strong><br/>
+                <em>Từ khóa: <code>đính chính</code></em>
               </td>
               <td>
-                • <strong>CNVPĐK-1.012795</strong>: Xóa ghi nợ tiền sử dụng đất, lệ phí trước bạ<br/>
-                • <strong>CNVPDK_33</strong>: Xóa ghi nợ tiền sử dụng đất, lệ phí trước bạ trên GCN đã cấp
+                <strong>CNVPDK_26 — Đính chính Giấy chứng nhận (GCN)</strong><br/>
+                <span style="font-size:0.78rem; color:var(--muted);">Nhận diện mã <code>CNVPDK_26</code> hoặc từ khóa <em>"đính chính"</em>.</span>
               </td>
               <td class="text-center"><span class="badge badge-lananh">Phạm Nguyễn Lan Anh</span></td>
             </tr>
             <tr>
               <td class="text-center"><strong>2</strong></td>
               <td>
-                <strong>Nhóm Đính chính:</strong><br/>
-                <code>CNVPĐK 1.012790</code>, <code>CNVPDK_26</code>,<br/>
-                <code>VPTINH 1.012790</code>, <code>XA - 1.012796</code>
+                <strong>Nhóm Xóa nợ:</strong><br/>
+                <code>CNVPĐK-1.012795</code>, <code>CNVPDK_33</code><br/>
+                <em>(kèm <code>1.115929</code>, <code>1.013988</code>)</em>
               </td>
               <td>
-                • <strong>CNVPĐK 1.012790</strong> / <strong>VPTINH 1.012790</strong>: Đính chính GCN đã cấp<br/>
-                • <strong>CNVPDK_26</strong>: Đính chính GCN đã cấp (8 ngày)<br/>
-                • <strong>XA - 1.012796</strong>: Đính chính GCN đã cấp lần đầu có sai sót
+                <strong>CNVPDK_33 — Xóa ghi nợ tiền sử dụng đất</strong><br/>
+                <span style="font-size:0.78rem; color:var(--muted);">Nhận diện mã <code>CNVPDK_33</code>, <code>CNVPĐK-1.012795</code> (kèm <code>1.115929</code>, <code>1.013988</code>) hoặc từ khóa <em>"xóa ghi nợ"</em> / <em>"xóa nợ"</em>.</span>
               </td>
               <td class="text-center"><span class="badge badge-lananh">Phạm Nguyễn Lan Anh</span></td>
             </tr>
             <tr>
               <td class="text-center"><strong>3</strong></td>
               <td>
-                <strong>Nhóm Gia hạn &amp; Tiếp tục SDĐ nông nghiệp:</strong><br/>
-                <code>XA - 1.012810 TH1</code>, <code>XA - 1.012810 TH2</code>,<br/>
-                <code>XA - 1.013949</code>,<br/>
-                <em>Từ khóa: <code>tiếp tục sử dụng đất nông nghiệp</code>, <code>xác nhận tiếp tục sử dụng đất</code></em>
+                <strong><code>CNVPDK_31A</code></strong><br/>
+                <em>Từ khóa: <code>đổi tên</code>, <code>thay đổi thông tin</code></em>
               </td>
               <td>
-                • <strong>Xác nhận tiếp tục sử dụng đất nông nghiệp (7 ngày)</strong><br/>
-                • <strong>XA - 1.012810 TH1</strong>: Phê duyệt sử dụng đất kết hợp đa mục đích, gia hạn phương án<br/>
-                • <strong>XA - 1.012810 TH2</strong>: Gia hạn sử dụng đất kết hợp đa mục đích<br/>
-                • <strong>XA - 1.013949</strong>: Giao đất, cho thuê đất, chuyển mục đích, gia hạn sử dụng đất khi hết thời hạn
+                <strong>CNVPDK_31A — Đăng ký biến động, đổi tên và thay đổi thông tin</strong><br/>
+                <span style="font-size:0.78rem; color:var(--muted);">Nhận diện mã <code>CNVPDK_31A</code> hoặc từ khóa <em>"đổi tên"</em> / <em>"thay đổi thông tin"</em>.</span>
               </td>
               <td class="text-center"><span class="badge badge-lananh">Phạm Nguyễn Lan Anh</span></td>
             </tr>
             <tr>
               <td class="text-center"><strong>4</strong></td>
               <td>
-                <strong>Nhóm Điều chỉnh vị trí / Giao đất ở:</strong><br/>
-                <code>XA - 1.012778</code>,<br/>
-                <code>XA - 1.012780</code>
+                <strong><code>CNVPDK_38</code></strong><br/>
+                <em>Từ khóa: <code>xác nhận tiếp tục sử dụng</code>, <code>tiếp tục sử dụng đất</code></em>
               </td>
               <td>
-                • <strong>XA - 1.012778</strong>: Điều chỉnh quyết định giao/thuê/chuyển mục đích đất do sai sót ranh giới, vị trí, diện tích<br/>
-                • <strong>XA - 1.012780</strong>: Giao đất ở có thu tiền sử dụng đất không qua đấu giá
-              </td>
-              <td class="text-center"><span class="badge badge-lananh">Phạm Nguyễn Lan Anh</span></td>
-            </tr>
-            <tr>
-              <td class="text-center"><strong>5</strong></td>
-              <td>
-                <strong>Nhóm Cập nhật thông tin (CCCD / Đổi tên / Thỏa thuận HGĐ):</strong><br/>
-                <code>CNVPDK_31A</code>, <code>CNVPĐK TH 1 1.012768</code>,<br/>
-                <code>QT16A_VPDKTP_QD347</code>, <code>VPTINH TH 1 1.012768</code>,<br/>
-                <code>CNVPDK_32A</code> <em>(kèm <code>1.013833</code>)</em>
-              </td>
-              <td>
-                • <strong>CNVPDK_31A</strong> / <strong>QT16A_VPDKTP_QD347</strong>: ĐKBĐ đổi tên, thay đổi thông tin người sử dụng đất/địa chỉ thửa đất (4 ngày)<br/>
-                • <strong>CNVPĐK TH 1 1.012768</strong> / <strong>VPTINH TH 1 1.012768</strong>: ĐKBĐ đổi tên hoặc thay đổi thông tin người sử dụng đất<br/>
-                • <strong>CNVPDK_32A</strong>: ĐKBĐ thay đổi quyền sử dụng đất theo thỏa thuận hộ gia đình hoặc vợ chồng (8 ngày)
+                <strong>CNVPDK_38 — Xác nhận tiếp tục sử dụng đất</strong><br/>
+                <span style="font-size:0.78rem; color:var(--muted);">Nhận diện mã <code>CNVPDK_38</code> hoặc từ khóa <em>"xác nhận tiếp tục sử dụng"</em> / <em>"tiếp tục sử dụng đất"</em>.</span>
               </td>
               <td class="text-center"><span class="badge badge-lananh">Phạm Nguyễn Lan Anh</span></td>
             </tr>
@@ -1561,7 +1539,7 @@
   // =========================================================================
   // ★ PHIÊN BẢN HỆ THỐNG & NHẬN DIỆN MÔI TRƯỜNG GOOGLE APPS SCRIPT ★
   // =========================================================================
-  const APP_VERSION = "2026.12.11.supabase.v3";
+  const APP_VERSION = "2026.12.11.supabase.v4";
   const MASTER_CHUNK_SIZE_CHARS = 40000;
   const IS_RUNNING_IN_GAS = (typeof google !== 'undefined' && Boolean(google && google.script && google.script.run));
 
@@ -5468,7 +5446,7 @@
   }
 
   // =========================================================================
-  // 2. NHẬN DIỆN TỰ ĐỘNG 5 NHÓM CÔNG VIỆC CHUYÊN TRÁCH CỦA BÀ PHẠM NGUYỄN LAN ANH
+  // 2. NHẬN DIỆN TỰ ĐỘNG 4 THỦ TỤC CHUYÊN TRÁCH MẶC ĐỊNH CỦA BÀ PHẠM NGUYỄN LAN ANH
   // =========================================================================
   function normalizeText(str) {
     return String(str || "")
@@ -5484,71 +5462,42 @@
     const s = normalizeText(rawProcText);
     if (!s) return false;
 
-    // 1. Nhóm Xóa nợ: CNVPĐK-1.012795, CNVPDK_33 (kèm 1.115929, 1.013988)
+    // 1. CNVPDK_26 — Đính chính GCN (nhận diện mã CNVPDK_26 hoặc từ khóa "đính chính")
+    if (/\bCNVPDK[\s_\-]*26\b/.test(s) || s.includes("DINH CHINH")) {
+      return true;
+    }
+
+    // 2. CNVPDK_33 — Xóa ghi nợ tiền sử dụng đất
+    // Nhóm Xóa nợ: CNVPĐK-1.012795, CNVPDK_33 (kèm 1.115929, 1.013988) hoặc từ khóa "xóa ghi nợ" / "xóa nợ"
     if (
-      s.includes("1.012795") || s.includes("012795") ||
       /\bCNVPDK[\s_\-]*33\b/.test(s) ||
+      s.includes("1.012795") || s.includes("012795") ||
       s.includes("1.115929") || s.includes("115929") ||
       s.includes("1.013988") || s.includes("013988") ||
-      s.includes("XOA GHI NO") || s.includes("GHI NO TIEN SU DUNG DAT")
+      s.includes("XOA GHI NO") || s.includes("XOA NO")
     ) {
       return true;
     }
 
-    // 2. Nhóm Đính chính: CNVPĐK 1.012790, CNVPDK_26, VPTINH 1.012790, XA - 1.012796
-    if (
-      s.includes("1.012790") || s.includes("012790") ||
-      /\bCNVPDK[\s_\-]*26\b/.test(s) ||
-      s.includes("1.012796") || s.includes("012796") ||
-      s.includes("DINH CHINH GIAY CHUNG NHAN") || s.includes("DINH CHINH GCN")
-    ) {
-      return true;
-    }
-
-    // 3. Nhóm Gia hạn & Xác nhận tiếp tục sử dụng đất nông nghiệp:
-    // XA - 1.012810 TH1, XA - 1.012810 TH2, XA - 1.013949, Xác nhận tiếp tục sử dụng đất nông nghiệp (7 ngày)
-    // (Đã loại bỏ CNVPDK_35B / QT20B_VPDKTP_QD347 / tài sản gắn liền với đất / gia hạn sở hữu nhà ở để chia đều cho 12 chuyên viên)
-    if (
-      s.includes("TIEP TUC SU DUNG DAT NONG NGHIEP") ||
-      s.includes("XAC NHAN TIEP TUC SU DUNG DAT") ||
-      s.includes("1.012810") || s.includes("012810") ||
-      s.includes("1.013949") || s.includes("013949") ||
-      s.includes("SU DUNG DAT KET HOP DA MUC DICH") ||
-      s.includes("GIA HAN SU DUNG DAT KHI HET THOI HAN")
-    ) {
-      return true;
-    }
-
-    // 4. Nhóm Điều chỉnh vị trí / Giao đất ở: XA - 1.012778, XA - 1.012780
-    if (
-      s.includes("1.012778") || s.includes("012778") ||
-      s.includes("1.012780") || s.includes("012780") ||
-      s.includes("DIEU CHINH QUYET DINH GIAO") ||
-      s.includes("SAI SOT RANH GIOI") || s.includes("SAI SOT VE RANH GIOI") ||
-      s.includes("GIAO DAT O CO THU TIEN SU DUNG DAT KHONG QUA DAU GIA")
-    ) {
-      return true;
-    }
-
-    // 5. Nhóm Cập nhật thông tin (CCCD / Đổi tên / Thỏa thuận hộ gia đình sang cá nhân):
-    // CNVPDK_31A, CNVPĐK TH 1 1.012768, QT16A_VPDKTP_QD347, VPTINH TH 1 1.012768, CNVPDK_32A (kèm 1.013833)
+    // 3. CNVPDK_31A — Đăng ký biến động, đổi tên và thay đổi thông tin
     if (
       /\bCNVPDK[\s_\-]*31A\b/.test(s) ||
-      s.includes("1.012768") || s.includes("012768") ||
-      s.includes("QT16A_VPDKTP_QD347") || s.includes("QT16A") ||
-      /\bCNVPDK[\s_\-]*32A\b/.test(s) ||
-      s.includes("1.013833") || s.includes("013833") ||
-      s.includes("DOI TEN HOAC THAY DOI THONG TIN") ||
-      s.includes("DOI TEN, THAY DOI THONG TIN") ||
-      s.includes("THAY DOI SO HIEU HOAC DIA CHI") ||
-      s.includes("SAT LO TU NHIEN") ||
-      s.includes("THOA THUAN CUA HO GIA DINH") ||
-      s.includes("THOA THUAN HO GIA DINH") ||
-      s.includes("QUYEN SU DUNG DAT CUA HO GIA DINH HOAC CUA VO VA CHONG")
+      s.includes("DOI TEN") || s.includes("THAY DOI THONG TIN")
     ) {
       return true;
     }
 
+    // 4. CNVPDK_38 — Xác nhận tiếp tục sử dụng đất
+    if (
+      /\bCNVPDK[\s_\-]*38\b/.test(s) ||
+      s.includes("XAC NHAN TIEP TUC SU DUNG") ||
+      s.includes("TIEP TUC SU DUNG DAT")
+    ) {
+      return true;
+    }
+
+    // Toàn bộ mã/thủ tục cũ khác (CNVPDK_35B, QT20B, gia hạn sở hữu nhà ở, XA-1.012810, 1.012778, 1.012780, CNVPDK_32A...)
+    // đã loại bỏ khỏi danh sách gán riêng để chia đều cho cả 12 chuyên viên.
     return false;
   }
 
@@ -5592,9 +5541,9 @@
       return `Đính chính GCN đã cấp${dSuffix}`;
     }
 
-    // Nhóm 3: Gia hạn & Xác nhận tiếp tục sử dụng đất nông nghiệp
-    if (norm.includes("TIEP TUC SU DUNG DAT NONG NGHIEP") || norm.includes("XAC NHAN TIEP TUC SU DUNG DAT")) {
-      return `Xác nhận tiếp tục sử dụng đất nông nghiệp (${daysNum || 7} ngày)`;
+    // Nhóm 4: CNVPDK_38 — Xác nhận tiếp tục sử dụng đất
+    if (/\bCNVPDK[\s_\-]*38\b/.test(norm) || norm.includes("TIEP TUC SU DUNG DAT NONG NGHIEP") || norm.includes("XAC NHAN TIEP TUC SU DUNG") || norm.includes("TIEP TUC SU DUNG DAT")) {
+      return `Xác nhận tiếp tục sử dụng đất (${daysNum || 7} ngày)`;
     }
     if (/\bCNVPDK[\s_\-]*35B\b/.test(norm) || norm.includes("QT20B") || norm.includes("1.013995") || norm.includes("DANG KY TAI SAN GAN LIEN VOI THUA DAT DA DUOC CAP") || norm.includes("GIA HAN THOI HAN SO HUU NHA O") || norm.includes("GIA HAN SO HUU NHA O")) {
       const dSuffix = (/\bCNVPDK[\s_\-]*35B\b/.test(norm) || norm.includes("QT20B") || daysNum) ? ` (${daysNum || 8} ngày)` : "";
@@ -6356,7 +6305,11 @@
     const lanAnhActive = activeStaff.some(s => s.name === LAN_ANH_NAME);
 
     currentBatch.forEach(f => {
-      if (useLanAnhRule && (f.isLanAnhSpecial || f.diff === "LAN_ANH") && lanAnhActive) {
+      const autoMatchesLanAnh = isLanAnhSpecialProcedure(f.rawProc || f.type);
+      const isSpecial = autoMatchesLanAnh || f.diff === "LAN_ANH";
+      f.isLanAnhSpecial = isSpecial;
+      if (useLanAnhRule && isSpecial && lanAnhActive) {
+        f.diff = "LAN_ANH";
         f.assignee = LAN_ANH_NAME;
         f.locked = true;
       } else if (!f.locked) {
@@ -6904,13 +6857,21 @@
   function renderAll() {
     const activeStaff = staff12.filter(s => s.active);
     const totalSavedEver = trackingFiles.length;
-    const warnFiles = trackingFiles.filter(t => t.status !== "ARCHIVED" && getDaysRemaining(t.dueDate) <= 3);
+    const latestBatch = (Array.isArray(historyLogs) && historyLogs.length > 0) ? historyLogs[0] : null;
+    const latestBatchCount = latestBatch
+      ? (Number(latestBatch.totalFiles || 0) || (Array.isArray(latestBatch.snapshotBatch) ? latestBatch.snapshotBatch.length : 0))
+      : 0;
+    const latestBatchSubText = latestBatch
+      ? `${latestBatch.batchNameOnly || latestBatch.batchLabel || ('Đợt ' + (latestBatch.seqNum || ''))} • ${latestBatch.timestamp || '-'}`
+      : 'Chưa có đợt tiếp nhận';
 
     document.getElementById('kpi-batch-count').textContent = `${currentBatch.length} bộ`;
     document.getElementById('kpi-active-staff').textContent = `${activeStaff.length} / 12 người`;
     document.getElementById('kpi-tracking-total').textContent = `${totalSavedEver} bộ`;
     document.getElementById('kpi-archive-sub').textContent = `Database Supabase PostgreSQL • ${historyLogs.length} đợt`;
-    document.getElementById('kpi-due-warning').textContent = `${warnFiles.length} bộ`;
+    document.getElementById('kpi-due-warning').textContent = `${latestBatchCount} bộ`;
+    const latestSubEl = document.getElementById('kpi-latest-batch-sub');
+    if (latestSubEl) latestSubEl.textContent = latestBatchSubText;
 
     document.getElementById('badge-batch').textContent = currentBatch.length;
     if (currentUserSession && currentUserSession.role === "User") {
@@ -7068,14 +7029,7 @@
         else deltaHtml = `<div style="font-size:0.7rem; color:#64748b; font-weight:600;">Đúng mức TB</div>`;
       }
 
-      let cBienDong = 0, cCapDoi = 0, cTachThua = 0, cKhac = 0;
-      (st.allMine || []).forEach(f => {
-        const grp = classifyProcedureGroupForReport(f);
-        if (grp === "DANG_KY_BIEN_DONG") cBienDong++;
-        else if (grp === "CAP_DOI_GCN") cCapDoi++;
-        else if (grp === "TACH_HOP_THUA") cTachThua++;
-        else cKhac++;
-      });
+      const pc = countCore4ProcedureGroups(st.allMine || []);
 
       return `
         <tr style="${!s.active ? 'opacity:0.45; background:#f1f5f9;' : ''}">
@@ -7084,15 +7038,7 @@
           <td class="text-center"><strong style="color:var(--success); font-size:0.92rem;">+${st.newReceived} bộ</strong></td>
           <td class="text-center"><strong style="color:var(--primary-dark); font-size:0.98rem;">${st.totalReceived} bộ</strong>${deltaHtml}</td>
           <td class="text-center" style="white-space:nowrap; font-size:0.76rem;">
-            <span style="display:inline-block; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:3px 8px; color:#334155;">
-              Biến động: <strong style="color:#1e40af;">${cBienDong}</strong>
-              <span style="color:#cbd5e1; margin:0 3px;">|</span>
-              Cấp đổi: <strong style="color:#0f766e;">${cCapDoi}</strong>
-              <span style="color:#cbd5e1; margin:0 3px;">|</span>
-              Tách thửa: <strong style="color:#b45309;">${cTachThua}</strong>
-              <span style="color:#cbd5e1; margin:0 3px;">|</span>
-              Khác: <strong style="color:#6d28d9;">${cKhac}</strong>
-            </span>
+            ${renderCore4ProcBadgesHtml(pc, true)}
           </td>
           <td class="text-center" style="font-weight:600;">${st.lastDate}</td>
           <td class="text-center" style="background:#fffbeb;">
@@ -7216,14 +7162,14 @@
       const st = getStaffStatsSynced(s.name);
       const activeMine = st.allMine.filter(t => t.status === "PROCESSING");
 
-      let overdueC = 0, soonC = 0, okC = 0;
+      const pc = countCore4ProcedureGroups(st.allMine || []);
+      let soonC = 0, okC = 0;
       let nearestDue = "";
 
       activeMine.forEach(t => {
         const dLeft = getDaysRemaining(t.dueDate);
-        if (dLeft < 0) overdueC++;
-        else if (dLeft <= 3) soonC++;
-        else okC++;
+        if (dLeft >= 0 && dLeft <= 3) soonC++;
+        else if (dLeft > 3) okC++;
         if (t.dueDate && (!nearestDue || t.dueDate < nearestDue)) nearestDue = t.dueDate;
       });
 
@@ -7234,7 +7180,7 @@
           <td class="text-center"><strong style="color:var(--success);">+${st.newReceived} bộ</strong></td>
           <td class="text-center"><strong style="color:var(--primary-dark); font-size:0.95rem;">${st.totalReceived} bộ</strong></td>
           <td class="text-center" style="font-size:0.78rem;">${st.lastDate}</td>
-          <td class="text-center">${overdueC > 0 ? `<span class="badge badge-overdue">${overdueC} bộ</span>` : '0'}</td>
+          <td class="text-center" style="white-space:nowrap; font-size:0.75rem;">${renderCore4ProcBadgesHtml(pc, false)}</td>
           <td class="text-center">${soonC > 0 ? `<span class="badge badge-soon">${soonC} bộ</span>` : '0'}</td>
           <td class="text-center">${okC > 0 ? `<span class="badge badge-ok">${okC} bộ</span>` : '0'}</td>
           <td class="text-center"><strong>${nearestDue ? formatDateVN(nearestDue) : '-'}</strong></td>
@@ -7378,16 +7324,20 @@
 
     document.getElementById('badge-leader-total').textContent = `${trackingFiles.length} bộ toàn Tổ`;
 
+    const trangPc = countCore4ProcedureGroups(trangFiles);
     document.getElementById('leader-metrics-trang').innerHTML = `
       <div class="m-cell"><span>Tổng kiểm tra (PA, CH, BD)</span><strong>${trangFiles.length} bộ</strong></div>
       <div class="m-cell"><span>Đợt nhận mới nhất</span><strong style="color:var(--success);">+${historyLogs.length > 0 && Array.isArray(historyLogs[0].snapshotBatch) ? historyLogs[0].snapshotBatch.filter(t => t.ward === "PA" || t.ward === "CH" || t.ward === "BD").length : 0} bộ</strong></div>
       <div class="m-cell"><span>Ngày tiếp nhận mới</span><strong style="font-size:0.78rem;">${latestLogTime}</strong></div>
+      <div class="m-cell" style="grid-column: 1 / -1;"><span>Cơ cấu 4 nhóm thủ tục chính</span><div style="margin-top:3px;">${renderCore4ProcBadgesHtml(trangPc, false)}</div></div>
     `;
 
+    const minhPc = countCore4ProcedureGroups(minhFiles);
     document.getElementById('leader-metrics-minh').innerHTML = `
       <div class="m-cell"><span>Tổng kiểm tra (PL, TDM)</span><strong>${minhFiles.length} bộ</strong></div>
       <div class="m-cell"><span>Đợt nhận mới nhất</span><strong style="color:var(--success);">+${historyLogs.length > 0 && Array.isArray(historyLogs[0].snapshotBatch) ? historyLogs[0].snapshotBatch.filter(t => t.ward === "PL" || t.ward === "TDM").length : 0} bộ</strong></div>
       <div class="m-cell"><span>Ngày tiếp nhận mới</span><strong style="font-size:0.78rem;">${latestLogTime}</strong></div>
+      <div class="m-cell" style="grid-column: 1 / -1;"><span>Cơ cấu 4 nhóm thủ tục chính</span><div style="margin-top:3px;">${renderCore4ProcBadgesHtml(minhPc, false)}</div></div>
     `;
 
     document.getElementById('leader-card-TRANG').classList.toggle('selected', currentArchiveFilter === 'LEADER_TRANG');
@@ -7433,6 +7383,7 @@
     document.getElementById('personal-archive-cards').innerHTML = staff12.map((s, idx) => {
       const st = getStaffStatsSynced(s.name);
       const isSelected = currentArchiveFilter === s.name;
+      const pc = countCore4ProcedureGroups(st.allMine || []);
 
       return `
         <div class="person-box ${isSelected ? 'selected' : ''}" onclick="selectArchiveFilter('${s.name}')">
@@ -7449,6 +7400,9 @@
               <span>Tổng nhận (Lũy kế)</span>
               <strong style="color:var(--primary-dark);">${st.totalReceived} bộ</strong>
             </div>
+          </div>
+          <div style="margin-top:7px; text-align:center;">
+            ${renderCore4ProcBadgesHtml(pc, false)}
           </div>
           <div style="margin-top:8px; font-size:0.74rem; color:var(--muted); display:flex; justify-content:space-between; align-items:center;">
             <span>Ngày nhận mới: <strong>${st.lastDate}</strong></span>
@@ -7932,45 +7886,69 @@
     return w || "Thủ Dầu Một (TDM)";
   }
 
-  // Phân nhóm từng hồ sơ vào đúng 1 trong 5 nhóm thành phần thủ tục của bảng báo cáo
+  // Phân nhóm từng hồ sơ vào đúng 4 nhóm thủ tục cốt lõi (+ Thủ tục khác) thống nhất trên Tab 2, Tab 3, Tab 4 & Xuất Excel
   function classifyProcedureGroupForReport(fileObj) {
     const raw = String((fileObj && (fileObj.rawProc || fileObj.type)) || "");
     const norm = normalizeText(raw);
 
-    // 1. Tách thửa / Hợp thửa
-    if (norm.includes("TACH THUA") || norm.includes("HOP THUA")) {
-      return "TACH_HOP_THUA";
+    // 1. Cấp lại (ưu tiên kiểm tra trước Cấp đổi để tránh trùng chữ "cấp lại do bị mất")
+    if (
+      norm.includes("CAP LAI") || norm.includes("MAT GIAY") || norm.includes("DO BI MAT") ||
+      /\bCNVPDK[\s_\-]*25\b/.test(norm) || norm.includes("1.012770")
+    ) {
+      return "CAP_LAI";
     }
 
-    // 2. Xóa nợ / Đính chính / Gia hạn
+    // 2. Tách thửa / Hợp thửa
     if (
-      norm.includes("XOA GHI NO") || norm.includes("GHI NO TIEN SU DUNG DAT") ||
-      norm.includes("1.012795") || /\bCNVPDK[\s_\-]*33\b/.test(norm) || norm.includes("1.115929") || norm.includes("1.013988") ||
-      norm.includes("DINH CHINH") || /\bCNVPDK[\s_\-]*26\b/.test(norm) || /\b26\b/.test(norm) || norm.includes("1.012790") || norm.includes("1.012796") ||
-      norm.includes("GIA HAN") || norm.includes("TIEP TUC SU DUNG DAT NONG NGHIEP") || norm.includes("XAC NHAN TIEP TUC SU DUNG DAT") || /\bCNVPDK[\s_\-]*35B\b/.test(norm) || norm.includes("QT20B") ||
-      norm.includes("1.012810") || norm.includes("1.013949") || norm.includes("1.013995") ||
-      norm.includes("DANG KY TAI SAN GAN LIEN VOI THUA DAT DA DUOC CAP")
+      norm.includes("TACH THUA") || norm.includes("HOP THUA") ||
+      /\bCNVPDK[\s_\-]*24[AB]?\b/.test(norm)
     ) {
-      return "XOA_NO_DINH_CHINH_GIA_HAN";
+      return "TACH_THUA";
     }
 
     // 3. Cấp đổi GCN
-    if (norm.includes("CAP DOI") || norm.includes("23A") || norm.includes("23B")) {
-      return "CAP_DOI_GCN";
-    }
-
-    // 4. Đăng ký biến động
     if (
-      norm.includes("DANG KY BIEN DONG") || norm.includes("DKBD") ||
-      norm.includes("30A") || norm.includes("31A") || norm.includes("32A") ||
-      norm.includes("QT16A") || norm.includes("1.012768") || norm.includes("1.013833") ||
-      norm.includes("DOI TEN") || norm.includes("THOA THUAN HO GIA DINH")
+      norm.includes("CAP DOI") ||
+      /\bCNVPDK[\s_\-]*23[AB]?\b/.test(norm) || /\b23[AB]\b/.test(norm)
     ) {
-      return "DANG_KY_BIEN_DONG";
+      return "CAP_DOI";
     }
 
-    // 5. Thủ tục khác (Cấp lại do mất 25, Điều chỉnh QĐ 1.012778, Giao đất ở 1.012780...)
+    // 4. Chuyển nhượng (nhận diện từ khóa chuyển nhượng, tặng cho, thừa kế, đăng ký biến động)
+    if (
+      norm.includes("CHUYEN NHUONG") || norm.includes("TANG CHO") || norm.includes("THUA KE") ||
+      norm.includes("DANG KY BIEN DONG") || norm.includes("BIEN DONG") || norm.includes("DKBD") ||
+      /\bCNVPDK[\s_\-]*30[AB]?\b/.test(norm) || /\bCNVPDK[\s_\-]*31[AB]?\b/.test(norm) || /\bCNVPDK[\s_\-]*32[AB]?\b/.test(norm) ||
+      norm.includes("30A") || norm.includes("31A") || norm.includes("32A") ||
+      norm.includes("QT16A") || norm.includes("1.012768") || norm.includes("1.013833")
+    ) {
+      return "CHUYEN_NHUONG";
+    }
+
+    // 5. Thủ tục khác (Xóa nợ, Đính chính, Xác nhận tiếp tục sử dụng đất...)
     return "THU_TUC_KHAC";
+  }
+
+  function countCore4ProcedureGroups(fileList) {
+    const res = { cn: 0, capDoi: 0, tachThua: 0, capLai: 0, khac: 0 };
+    (Array.isArray(fileList) ? fileList : []).forEach(f => {
+      const grp = classifyProcedureGroupForReport(f);
+      if (grp === "CHUYEN_NHUONG") res.cn++;
+      else if (grp === "CAP_DOI") res.capDoi++;
+      else if (grp === "TACH_THUA") res.tachThua++;
+      else if (grp === "CAP_LAI") res.capLai++;
+      else res.khac++;
+    });
+    return res;
+  }
+
+  function renderCore4ProcBadgesHtml(counts, includeKhac = false) {
+    const c = counts || { cn: 0, capDoi: 0, tachThua: 0, capLai: 0, khac: 0 };
+    const khacPart = includeKhac
+      ? `<span style="color:#cbd5e1; margin:0 3px;">|</span>Khác: <strong style="color:#6d28d9;">${c.khac}</strong>`
+      : "";
+    return `<span style="display:inline-block; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:3px 8px; color:#334155; font-size:0.75rem; line-height:1.35;">CN: <strong style="color:#1e40af;">${c.cn}</strong><span style="color:#cbd5e1; margin:0 3px;">|</span>Cấp đổi: <strong style="color:#0f766e;">${c.capDoi}</strong><span style="color:#cbd5e1; margin:0 3px;">|</span>Tách thửa: <strong style="color:#b45309;">${c.tachThua}</strong><span style="color:#cbd5e1; margin:0 3px;">|</span>Cấp lại: <strong style="color:#dc2626;">${c.capLai}</strong>${khacPart}</span>`;
   }
 
   function getFilteredReportFilesAndMeta() {
@@ -8077,10 +8055,10 @@
       [
         "STT",
         "Họ và Tên Cán Bộ",
-        "Đăng ký biến động",
-        "Cấp đổi GCN",
-        "Tách thửa / Hợp thửa",
-        "Xóa nợ / Đính chính / Gia hạn",
+        "Chuyển nhượng",
+        "Cấp đổi",
+        "Tách thửa",
+        "Cấp lại",
         "Thủ tục khác",
         "Số lượng Hồ sơ khó",
         "Tổng Tiếp Nhận",
@@ -8089,33 +8067,26 @@
       ]
     ];
 
-    let sumDkbd = 0, sumCapDoi = 0, sumTachHop = 0, sumXoaNo = 0, sumKhac = 0;
+    let sumCn = 0, sumCapDoi = 0, sumTachThua = 0, sumCapLai = 0, sumKhac = 0;
     let sumHard = 0, sumTotal = 0, sumResolved = 0, sumProcessing = 0;
 
     targetStaffList.forEach((s, idx) => {
       const mine = files.filter(f => f.assignee === s.name);
-      let cDkbd = 0, cCapDoi = 0, cTachHop = 0, cXoaNo = 0, cKhac = 0;
+      const pc = countCore4ProcedureGroups(mine);
       let cHard = 0, cResolved = 0, cProcessing = 0;
 
       mine.forEach(f => {
-        const grp = classifyProcedureGroupForReport(f);
-        if (grp === "DANG_KY_BIEN_DONG") cDkbd++;
-        else if (grp === "CAP_DOI_GCN") cCapDoi++;
-        else if (grp === "TACH_HOP_THUA") cTachHop++;
-        else if (grp === "XOA_NO_DINH_CHINH_GIA_HAN") cXoaNo++;
-        else cKhac++;
-
         if (f.diff === "HARD") cHard++;
         if (f.status === "ARCHIVED") cResolved++;
         else cProcessing++;
       });
 
       const cTotal = mine.length;
-      sumDkbd += cDkbd;
-      sumCapDoi += cCapDoi;
-      sumTachHop += cTachHop;
-      sumXoaNo += cXoaNo;
-      sumKhac += cKhac;
+      sumCn += pc.cn;
+      sumCapDoi += pc.capDoi;
+      sumTachThua += pc.tachThua;
+      sumCapLai += pc.capLai;
+      sumKhac += pc.khac;
       sumHard += cHard;
       sumTotal += cTotal;
       sumResolved += cResolved;
@@ -8124,11 +8095,11 @@
       sheet1Rows.push([
         idx + 1,
         s.name,
-        cDkbd,
-        cCapDoi,
-        cTachHop,
-        cXoaNo,
-        cKhac,
+        pc.cn,
+        pc.capDoi,
+        pc.tachThua,
+        pc.capLai,
+        pc.khac,
         cHard,
         cTotal,
         cResolved,
@@ -8139,10 +8110,10 @@
     sheet1Rows.push([
       "",
       "TỔNG CỘNG",
-      sumDkbd,
+      sumCn,
       sumCapDoi,
-      sumTachHop,
-      sumXoaNo,
+      sumTachThua,
+      sumCapLai,
       sumKhac,
       sumHard,
       sumTotal,
@@ -8154,10 +8125,10 @@
     ws1['!cols'] = [
       { wch: 6 },   // STT
       { wch: 26 },  // Họ và Tên Cán Bộ
-      { wch: 19 },  // Đăng ký biến động
-      { wch: 15 },  // Cấp đổi GCN
-      { wch: 21 },  // Tách thửa / Hợp thửa
-      { wch: 28 },  // Xóa nợ / Đính chính / Gia hạn
+      { wch: 17 },  // Chuyển nhượng
+      { wch: 13 },  // Cấp đổi
+      { wch: 13 },  // Tách thửa
+      { wch: 13 },  // Cấp lại
       { wch: 15 },  // Thủ tục khác
       { wch: 19 },  // Số lượng Hồ sơ khó
       { wch: 16 },  // Tổng Tiếp Nhận
@@ -8245,11 +8216,11 @@
     // SHEET 3: THỐNG KÊ THEO THÀNH PHẦN HỒ SƠ (KÈM TỶ LỆ %)
     // =========================================================================
     const groupDefs = [
-      { key: "DANG_KY_BIEN_DONG",         name: "Đăng ký biến động QSDĐ",             note: "CNVPDK_30A, 31A, 32A, 1.012768, 1.013833..." },
-      { key: "CAP_DOI_GCN",               name: "Cấp đổi Giấy chứng nhận (GCN)",      note: "CNVPDK_23A (5 ngày), CNVPDK_23B (10 ngày)..." },
-      { key: "TACH_HOP_THUA",             name: "Tách thửa / Hợp thửa QSDĐ",          note: "Thủ tục tách thửa, hợp thửa quyền sử dụng đất" },
-      { key: "XOA_NO_DINH_CHINH_GIA_HAN", name: "Xóa nợ / Đính chính / Gia hạn",      note: "CNVPDK_33, 1.012795, CNVPDK_26, 1.012790, CNVPDK_35B, 1.012810..." },
-      { key: "THU_TUC_KHAC",              name: "Thủ tục hành chính khác",            note: "CNVPDK_25 (Cấp lại do mất), 1.012778 (Điều chỉnh), 1.012780 (Giao đất)..." }
+      { key: "CHUYEN_NHUONG", name: "Chuyển nhượng (ĐKBĐ, tặng cho, thừa kế)", note: "Chuyển nhượng, tặng cho, thừa kế, Đăng ký biến động (CNVPDK_30A, 31A, 32A...)" },
+      { key: "CAP_DOI",       name: "Cấp đổi Giấy chứng nhận",                 note: "Cấp đổi GCN (CNVPDK_23A - 5 ngày, CNVPDK_23B - 10 ngày...)" },
+      { key: "TACH_THUA",     name: "Tách thửa / Hợp thửa",                    note: "Thủ tục tách thửa, hợp thửa quyền sử dụng đất (CNVPDK_24A, 24B...)" },
+      { key: "CAP_LAI",       name: "Cấp lại Giấy chứng nhận (do bị mất)",     note: "Cấp lại GCN do bị mất giấy (CNVPDK_25, 1.012770...)" },
+      { key: "THU_TUC_KHAC",  name: "Thủ tục khác",                            note: "Xóa ghi nợ (CNVPDK_33), Đính chính (CNVPDK_26), Tiếp tục SDĐ (CNVPDK_38)..." }
     ];
 
     const sheet3Rows = [
