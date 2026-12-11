@@ -1517,9 +1517,7 @@
         </select>
         <label><strong>Mẫu in:</strong></label>
         <select id="print-mode" onchange="renderPrintPages()">
-          <option value="ALL_IN_ONE_COMBO">🔥 In Trọn Bộ: 1 Biên bản Tổng hợp 12 người + Các Phiếu cá nhân</option>
-          <option value="SUMMARY_12_ONLY">Mẫu 1: Biên bản Tổng hợp 12 Người thụ lý (Tên danh sách nhận & Ký nhận)</option>
-          <option value="INDIVIDUAL_SLIPS_ALL">Mẫu 2: In đồng loạt Phiếu giao nhận riêng từng cá nhân (Tự ngắt trang A4)</option>
+          <option value="SUMMARY_12_ONLY" selected>Mẫu 1: Biên bản Tổng hợp 12 Người thụ lý (Tên danh sách nhận &amp; Ký nhận)</option>
         </select>
         <label>Tên đợt:</label>
         <input type="text" id="print-batch-label" value="Đợt 1" oninput="renderPrintPages(true)" style="width:95px; font-weight:700;" />
@@ -1539,7 +1537,7 @@
   // =========================================================================
   // ★ PHIÊN BẢN HỆ THỐNG & NHẬN DIỆN MÔI TRƯỜNG GOOGLE APPS SCRIPT ★
   // =========================================================================
-  const APP_VERSION = "2026.12.11.supabase.v4";
+  const APP_VERSION = "2026.12.11.supabase.v5";
   const MASTER_CHUNK_SIZE_CHARS = 40000;
   const IS_RUNNING_IN_GAS = (typeof google !== 'undefined' && Boolean(google && google.script && google.script.run));
 
@@ -5686,6 +5684,20 @@
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
   }
 
+  // Trích xuất chuẩn định dạng DD/MM/YYYY (bỏ phần giờ nếu có) cho cột Hẹn trả KQ khi in biên bản
+  function formatDueDateOnlyVN(rawDue) {
+    if (!rawDue) return "";
+    const iso = parseExcelDateExact(rawDue);
+    if (iso) {
+      const fmt = formatDateVN(iso);
+      return (fmt && fmt !== "-") ? fmt : "";
+    }
+    const s = String(rawDue).trim();
+    const mVN = s.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if (mVN) return `${mVN[1].padStart(2, '0')}/${mVN[2].padStart(2, '0')}/${mVN[3]}`;
+    return "";
+  }
+
   function getDaysRemaining(dueIso) {
     if (!dueIso) return 99;
     const today = new Date();
@@ -6103,7 +6115,7 @@
             colWard = idx;
           } else if (cell === "NGAY TIEP NHAN" || cell.includes("NGAY TIEP NHAN") || cell === "TIEP NHAN") {
             colReceive = idx;
-          } else if (cell === "NGAY HEN TRA" || cell.includes("HEN TRA KET QUA") || cell.includes("NGAY HEN TRA") || cell === "HEN TRA") {
+          } else if (cell === "NGAY HEN TRA" || cell.includes("HEN TRA KET QUA") || cell.includes("NGAY HEN TRA") || cell === "HEN TRA" || cell.includes("HAN TRA")) {
             colDue = idx;
           }
         });
@@ -7685,7 +7697,6 @@
 
     window.currentDisplayedPrintBatch = printBatch;
 
-    const mode = document.getElementById('print-mode').value;
     const batchLabel = (lblEl && lblEl.value) || "Đợt 1";
     const docNo = (docEl && docEl.value) || "01/BBBG-ĐKCG";
     const now = new Date();
@@ -7694,14 +7705,14 @@
     const y = now.getFullYear();
 
     // Chỉ thể hiện: STT | Họ và tên Người thụ lý | Danh sách Hồ sơ nhận | Ký nhận (KHÔNG thể hiện số lượng)
-    // Tự động làm sạch chuỗi "Theo HS 1 cửa": nếu không có tên chủ SD thật -> chỉ hiện Mã biên nhận (Phường - Hẹn: ngày)
+    // Định dạng chuẩn Mẫu 1: [Mã biên nhận] - [Tên chủ sử dụng đất] ([Phường viết tắt] - Hẹn: [DD/MM/YYYY])
+    // Tự động ẩn chuỗi "Theo HS 1 cửa" nếu hồ sơ cũ bị lưu nhầm
     const summaryRows = staff12.filter(s => s.active).map((p, idx) => {
       const mine = printBatch.filter(f => f.assignee === p.name);
       const codeList = mine.map(m => {
         const cleanOwn = sanitizeOwnerName(m.owner);
-        const dueFmt = m.dueDate ? formatDateVN(m.dueDate) : "";
-        const dueShort = (dueFmt && dueFmt !== "-") ? dueFmt.slice(0, 5) : "";
-        const wardDue = dueShort ? `${m.ward} - Hẹn: ${dueShort}` : `${m.ward}`;
+        const dueFullVN = formatDueDateOnlyVN(m.dueDate);
+        const wardDue = dueFullVN ? `${m.ward} - Hẹn: ${dueFullVN}` : `${m.ward}`;
         return cleanOwn
           ? `<strong>${m.code}</strong> - ${cleanOwn} (${wardDue})`
           : `<strong>${m.code}</strong> (${wardDue})`;
@@ -7755,71 +7766,8 @@
       </div>
     `;
 
-    const activeWithFiles = staff12.filter(s => s.active && printBatch.some(f => f.assignee === s.name));
-    const individualSlipsHtml = activeWithFiles.map((s, sIdx) => {
-      const mine = printBatch.filter(f => f.assignee === s.name);
-
-      const rows = mine.map((f, idx) => `
-        <tr>
-          <td style="text-align:center;">${idx + 1}</td>
-          <td><strong>${f.code}</strong></td>
-          <td style="text-align:center;">${f.ward} (${getCheckerByWard(f.ward)})</td>
-          <td>${sanitizeOwnerName(f.owner) || "-"}</td>
-          <td title="${escapeHtmlAttr(f.rawProc || f.type)}">${cleanProcName(f.rawProc || f.type)}</td>
-          <td style="text-align:center;">${formatDateVN(f.receiveDate)}</td>
-          <td style="text-align:center;"><strong>${formatDateVN(f.dueDate)}</strong></td>
-        </tr>
-      `).join('');
-
-      return `
-        <div class="a4-page">
-          ${buildOfficialHeader(`${sIdx + 1}-${docNo}`, d, m, y)}
-          <div class="doc-title">
-            <h2>PHIẾU GIAO NHẬN HỒ SƠ THỤ LÝ CÁ NHÂN</h2>
-            <p>(${batchLabel} — Danh sách hồ sơ nhận và ký nhận của chuyên viên)</p>
-          </div>
-          <div class="doc-meta">
-            <p>- <strong>Người bàn giao:</strong> Bà <strong>Nguyễn Thị Thùy Trang</strong> — Tổ trưởng Tổ Đăng ký và Cấp giấy chứng nhận.</p>
-            <p>- <strong>Chuyên viên tiếp nhận:</strong> Ông/Bà <strong>${s.name}</strong> (Thời gian tiếp nhận: ${batchTimestamp}).</p>
-          </div>
-          <table class="doc-table">
-            <thead>
-              <tr>
-                <th style="width:34px;">STT</th>
-                <th style="width:105px;">Mã biên nhận</th>
-                <th style="width:88px;">Phường (KT)</th>
-                <th>Tên tổ chức, cá nhân</th>
-                <th>Tên thủ tục</th>
-                <th style="width:80px;">Ngày nhận</th>
-                <th style="width:85px;">Hẹn trả KQ</th>
-              </tr>
-            </thead>
-            <tbody>${rows}</tbody>
-          </table>
-          <div class="doc-signatures">
-            <div class="sig-col">
-              <strong>BÊN GIAO HỒ SƠ (TỔ TRƯỞNG)</strong><br/>
-              <em>(Ký, ghi rõ họ tên)</em>
-              <div class="sig-space"></div>
-              <strong>Nguyễn Thị Thùy Trang</strong>
-            </div>
-            <div class="sig-col">
-              <strong>BÊN NHẬN HỒ SƠ (NGƯỜI THỤ LÝ)</strong><br/>
-              <em>(Ký, ghi rõ họ tên)</em>
-              <div class="sig-space"></div>
-              <strong>${s.name}</strong>
-            </div>
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    let finalHtml = "";
-    if (mode === "SUMMARY_12_ONLY") finalHtml = summaryPageHtml;
-    else if (mode === "INDIVIDUAL_SLIPS_ALL") finalHtml = individualSlipsHtml;
-    else finalHtml = summaryPageHtml + individualSlipsHtml;
-
-    document.getElementById('print-pages-container').innerHTML = finalHtml;
+    // Cố định duy nhất Mẫu 1: Biên bản Tổng hợp 12 Người thụ lý
+    document.getElementById('print-pages-container').innerHTML = summaryPageHtml;
   }
 
   // =========================================================================
